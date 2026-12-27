@@ -18,7 +18,7 @@ const rute = o => `<div><strong>${esc(o.a_nama)}</strong><br>ke ${esc(o.b_nama)}
 const tbl = (aksi, id, teks, c) => `<button type="button" class="${c}" data-aksi="${aksi}" data-id="${esc(id)}">${teks}</button>`;
 
 let tPesan;
-function kabar(t) { const e = $('pesan'); e.textContent = t; e.hidden = false; clearTimeout(tPesan); tPesan = setTimeout(() => e.hidden = true, 5000); }
+function kabar(t) { const e = $('pesan'); e.textContent = t; e.hidden = false; clearTimeout(tPesan); tPesan = setTimeout(() => e.hidden = true, 8000); }
 function tanya(t) { return new Promise(r => { const d = $('tanya'); d.querySelector('p').textContent = t; d.returnValue = ''; d.onclose = () => r(d.returnValue === 'ya'); d.showModal(); }); }
 $('tanya').onclick = e => { const b = e.target.closest('button'); if (b) $('tanya').close(b.value); };
 
@@ -28,8 +28,8 @@ async function rpc(nama, arg) {
   return data;
 }
 // menjalankan satu tindakan, lalu mengambil keadaan terbaru
-let sibuk = false;
-async function jalankan(f) { if (sibuk) return false; sibuk = true; try { await f(); return true; } catch (e) { kabar(e.message); return false; } finally { sibuk = false; await segarkan(); } }
+let sibuk = false, ulahSendiri = false;
+async function jalankan(f) { if (sibuk) return false; sibuk = true; try { await f(); return true; } catch (e) { kabar(e.message); return false; } finally { sibuk = false; ulahSendiri = true; try { await segarkan(); } finally { ulahSendiri = false; } } }
 
 /* ---------- masuk dan daftar ---------- */
 const rapikanHp = v => { let n = v.replace(/\D/g, ''); if (n.startsWith('0')) n = '62' + n.slice(1); else if (n.startsWith('8')) n = '62' + n; return /^628\d{7,11}$/.test(n) ? n : null; };
@@ -103,7 +103,7 @@ function layarPesan() {
     navigator.geolocation.getCurrentPosition(l => { $('disini') && ($('disini').disabled = false); const p = keXY(l.coords.latitude, l.coords.longitude); if (!diWilayah(p)) return kabar('Lokasi Anda di luar wilayah Umma.'); if (l.coords.accuracy > 150) kabar('Lokasi kurang tepat. Periksa titiknya di peta.'); if (layar === 'pesan') pin(0, { n: label(p.x, p.y), ...p }); },
       () => { $('disini') && ($('disini').disabled = false); kabar('Lokasi tidak terbaca. Izinkan akses lokasi, atau ketuk di peta.'); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }); };
   $('fp').onsubmit = e => { e.preventDefault(); if (!harga() || !G) return; const [a, b] = pins, m = path(a, b).m, note = $('note').value;
-    $('kirim').disabled = true; jalankan(() => rpc('pesan', { p_a: a.n.slice(0, 120), p_ax: a.x, p_ay: a.y, p_b: b.n.slice(0, 120), p_bx: b.x, p_by: b.y, p_patokan: note, p_meter: m })).then(ok => { if (ok) pins = [null, null]; else if ($('kirim')) $('kirim').disabled = false; }); };
+    mintaIzin(); $('kirim').disabled = true; jalankan(() => rpc('pesan', { p_a: a.n.slice(0, 120), p_ax: a.x, p_ay: a.y, p_b: b.n.slice(0, 120), p_bx: b.x, p_by: b.y, p_patokan: note, p_meter: m })).then(ok => { if (ok) pins = [null, null]; else if ($('kirim')) $('kirim').disabled = false; }); };
   $('hapusakun').onclick = async () => { if (await tanya('Hapus akun Anda selamanya? Ini tidak bisa dibatalkan.') && await jalankan(() => rpc('hapus_akun'))) { await sb.auth.signOut({ scope: 'local' }); layarMasuk(); } };
   ['from', 'to'].forEach((id, i) => $(id).value = pins[i]?.n || ''); fld = pins[0] ? 1 : 0; harga(); lihat(true);
 }
@@ -141,13 +141,57 @@ function layarJalan(o) {
 function riwayat() { const e = $('riwayat'); if (e) e.innerHTML = D.riwayat.length ? '<h2>Perjalanan terakhir</h2>' + D.riwayat.map(o => `<div class="job"><div class="row"><span>${new Date(o.dibuat).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' })}, ${jam(o.dibuat)}</span><span class="tag">${NAMA[o.status]}</span></div><div>${esc(o.a_nama)}<br>ke ${esc(o.b_nama)}</div><div class="row"><span class="mute">${esc(o.nama || '')}</span><strong>${rp(o.ongkos)}</strong></div></div>`).join('') : ''; }
 
 /* ---------- pengemudi ---------- */
-function bunyi() { try { navigator.vibrate?.([300, 120, 300]); if (audio) [0, .25, .5].forEach(t => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = .25; o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .15); }); } catch { } }
-async function beritahu(judul, teks) { bunyi(); if (document.hidden && window.Notification?.permission === 'granted') { const r = await navigator.serviceWorker?.getRegistration(); r?.showNotification(judul, { body: teks, icon: 'aset/ikon-192.png', tag: 'umma', renotify: true }); } }
+// Suara baru boleh menyala setelah layar disentuh sekali, jadi sentuhan pertama dipakai untuk menyalakannya.
+function nyalakanSuara() { try { audio ??= new AudioContext(); if (audio.state !== 'running') audio.resume(); } catch { } }
+for (const k of ['pointerdown', 'keydown']) addEventListener(k, nyalakanSuara, { passive: true });
+function bunyi() {
+  try { navigator.vibrate?.([600, 150, 600, 150, 600]); } catch { }
+  try { if (audio?.state !== 'running') return; const k = audio.createDynamicsCompressor(); k.connect(audio.destination);
+    [988, 1319, 988, 1319, 988, 1319].forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .22; o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.9, t); g.gain.setValueAtTime(.9, t + .16); g.gain.linearRampToValueAtTime(0, t + .19); o.connect(g).connect(k); o.start(t); o.stop(t + .2); }); } catch { }
+}
+// Panggilan satu layar penuh. Berbunyi berulang sampai ditutup, paling lama `detik`.
+let tBunyi, panggilan = null;
+function tutupPanggilan() { clearInterval(tBunyi); try { navigator.vibrate?.(0); } catch { } panggilan = null; $('panggil').hidden = true; navigator.serviceWorker?.getRegistration().then(g => g?.getNotifications({ tag: 'umma' })).then(l => l?.forEach(n => n.close())).catch(() => { }); }
+async function panggil({ judul, html, teks, tombol = '', tutup = 'Baik', detik = 20, id = null, merah = false }) {
+  clearInterval(tBunyi); panggilan = { id }; const e = $('panggil'), akhir = Date.now() + detik * 1000; e.className = merah ? 'merah' : '';
+  e.innerHTML = `<div><h1 id="pjudul">${judul}</h1>${html}<div class="ptombol">${tombol}<button type="button" class="ptutup">${tutup}</button></div></div>`; e.hidden = false; e.querySelector('button').focus();
+  bunyi(); tBunyi = setInterval(() => Date.now() < akhir ? bunyi() : clearInterval(tBunyi), 2200);
+  if (document.hidden && window.Notification?.permission === 'granted') try { const g = await navigator.serviceWorker?.getRegistration(); await g?.showNotification(e.querySelector('h1').textContent, { body: teks, icon: 'aset/ikon-192.png', tag: 'umma', renotify: true, requireInteraction: true, vibrate: [600, 150, 600, 150, 600] }); } catch { }
+}
+$('panggil').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; tutupPanggilan(); if (b.dataset.aksi) AKSI[b.dataset.aksi](b.dataset.id); });
+const mintaIzin = () => { try { if (window.Notification?.permission === 'default') Notification.requestPermission(); } catch { } };
+// layar HP dijaga tetap menyala selama siap menerima pesanan atau sedang dalam perjalanan
+let kunciLayar = null;
+async function jagaLayar() { const perlu = !!D && D.profil?.status === 'aktif' && (D.profil.siap || !!D.aktif) && !document.hidden; try { if (perlu && !kunciLayar) { kunciLayar = 'minta'; kunciLayar = await navigator.wakeLock?.request('screen') ?? null; kunciLayar?.addEventListener('release', () => { kunciLayar = null; }); } else if (!perlu && kunciLayar?.release) { await kunciLayar.release(); kunciLayar = null; } } catch { kunciLayar = null; } }
+// membandingkan keadaan lama dan baru, lalu memanggil pemilik HP kalau perubahannya bukan karena tombolnya sendiri
+let dulu;
+function pantau() {
+  const p = D.profil, o = D.aktif || null, l = dulu, sendiri = sibuk || ulahSendiri; dulu = { o }; if (l === undefined || p.peran === 'pengelola') return;
+  const a = l.o, ruteTeks = x => `${x.a_nama} ke ${x.b_nama}, ${rp(x.ongkos)}`;
+  if (p.peran === 'pengemudi') {
+    if (sendiri) return;
+    if (o && a?.id !== o.id) panggil({ judul: 'Anda ditunjuk pengelola', html: `<p class="pbesar">Jemput ${esc(o.nama)}</p>${rute(o)}<p class="pbesar">${rp(o.ongkos)}</p>`, teks: ruteTeks(o), tutup: 'Lihat pesanan', detik: 60 });
+    else if (a && !o) panggil({ judul: 'Pesanan dibatalkan', html: `<p>Pesanan ${esc(a.nama)} sudah dibatalkan. Tidak perlu dijemput.</p>`, teks: ruteTeks(a), merah: true });
+    return;
+  }
+  if (!a || sendiri) return;
+  if (o?.id === a.id) {
+    if (a.status === 'menunggu' && o.status !== 'menunggu') panggil({ judul: 'Pengemudi ditemukan', html: `<p class="pbesar">${esc(o.nama)} menuju ke Anda</p><p>Plat motor</p><p class="pplat">${esc(o.plat)}</p><p>Cocokkan plat motornya sebelum naik.</p>`, teks: `${o.nama} menuju ke Anda. Plat ${o.plat}.`, detik: 30 });
+    else if (a.status !== 'menunggu' && o.status === 'menunggu') panggil({ judul: 'Mencari pengemudi lain', html: '<p>Pengemudi tadi tidak jadi menjemput. Pesanan Anda masih berjalan.</p>', teks: 'Pengemudi tadi tidak jadi menjemput. Pesanan Anda masih berjalan.' });
+    else if (a.status === 'dijemput' && o.status === 'diantar') { bunyi(); kabar('Perjalanan dimulai. Selamat jalan.'); }
+  } else if (!o) {
+    const r = D.riwayat.find(x => x.id === a.id); if (!r) return; baruSaja = null;
+    if (r.status === 'selesai') panggil({ judul: 'Sudah sampai', html: `<p>Terima kasih sudah memakai Umma.</p><p>Bayar tunai</p><p class="pplat">${rp(r.ongkos)}</p>`, teks: `Bayar tunai ${rp(r.ongkos)}.`, detik: 5 });
+    else panggil({ judul: 'Pesanan dibatalkan', html: `<p>${r.batal_oleh === 'pengelola' ? 'Pengelola Umma membatalkan pesanan ini.' : 'Pesanan ini sudah dibatalkan.'}</p>`, teks: 'Buka Umma untuk memesan lagi.', merah: true });
+  }
+}
 function layarPengemudi() {
-  const p = D.profil, o = D.aktif, ada = new Set(D.tunggu.map(x => x.id));
-  if (kenal && p.siap && !o && D.tunggu.some(x => !kenal.has(x.id))) beritahu('Pesanan baru', 'Buka Umma untuk mengambilnya.');
+  const p = D.profil, o = D.aktif, ada = new Set(D.tunggu.map(x => x.id)); if (o) ada.add(o.id);
+  const baru = kenal && p.siap && !o ? D.tunggu.find(x => !kenal.has(x.id)) : null;
+  if (panggilan?.id && (o || !p.siap || !ada.has(panggilan.id))) { const hilang = !o && p.siap; tutupPanggilan(); if (hilang) kabar('Pesanan tadi sudah tidak tersedia.'); }
+  if (baru && !panggilan) panggil({ id: baru.id, judul: 'Pesanan baru', html: `<p class="pplat">${rp(baru.ongkos)}</p><p>Jemput</p><p class="pbesar">${esc(baru.a_nama)}</p><p>Antar ke</p><p class="pbesar">${esc(baru.b_nama)}</p><p>${esc(baru.nama)}, ${kmt(baru.meter)}</p>`, teks: `${baru.a_nama} ke ${baru.b_nama}, ${rp(baru.ongkos)}`, tombol: tbl('ambil', baru.id, 'Ambil', 'pambil'), tutup: 'Lewati', detik: 60 });
   kenal = p.siap ? ada : null; isi.className = '';
-  const cap = 'kemudi' + JSON.stringify([o, D.tunggu.map(x => [x.id, menit(x.dibuat)]), p.siap, D.hari, !!G]); if (layar === cap) return; layar = cap;
+  const cap = 'kemudi' + JSON.stringify([o, D.tunggu.map(x => [x.id, menit(x.dibuat)]), p.siap, D.hari, !!G, audio?.state]); if (layar === cap) return; layar = cap;
   if (o) {
     const naik = o.status === 'dijemput', t = naik ? [o.ax, o.ay] : [o.bx, o.by_];
     isi.innerHTML = `${petaHtml('rmap', '32vh', 'Rute pesanan', 'penuh')}<h1>${naik ? 'Jemput ' : 'Antar '}${esc(o.nama)}</h1><div class="job on">${rute(o)}${o.patokan ? `<p>Patokan: <strong>${esc(o.patokan)}</strong></p>` : ''}<div class="row"><span>Tunai</span><b class="rp">${rp(o.ongkos)}</b></div></div>
@@ -157,7 +201,7 @@ function layarPengemudi() {
   }
   isi.innerHTML = `<div class="row" style="margin-top:20px"><div><strong>${D.hari.n} perjalanan hari ini</strong><br><span class="mute">Ongkos ${rp(D.hari.rp)}</span></div>${tbl(p.siap ? 'istirahat' : 'siap', 0, p.siap ? 'Istirahat' : 'Saya siap', p.siap ? 'alt' : 'go').replace('class="go"', 'class="go" style="width:auto"')}</div>`
     + (!p.siap ? '<h1>Anda sedang istirahat</h1><p>Tekan <strong>Saya siap</strong> untuk melihat pesanan.</p>'
-      : `<h1>${D.tunggu.length ? D.tunggu.length + ' pesanan menunggu' : 'Belum ada pesanan'}</h1><p class="mute">Biarkan halaman ini terbuka. HP berbunyi kalau ada pesanan baru.</p>` + D.tunggu.map(x => `<div class="job"><div class="row"><span>${esc(x.nama)}, ${menit(x.dibuat)} menit lalu</span><b class="rp">${rp(x.ongkos)}</b></div>${rute(x)}${tbl('ambil', x.id, 'Ambil', 'go')}</div>`).join(''));
+      : `<h1>${D.tunggu.length ? D.tunggu.length + ' pesanan menunggu' : 'Belum ada pesanan'}</h1><p>Biarkan halaman ini terbuka dan volume HP penuh. HP berbunyi keras kalau ada pesanan baru.</p>${audio?.state === 'running' ? '' : '<p class="late">Suara belum menyala. Tekan Coba bunyi.</p>'}${tbl('coba', 0, 'Coba bunyi', 'alt')}` + D.tunggu.map(x => `<div class="job"><div class="row"><span>${esc(x.nama)}, ${menit(x.dibuat)} menit lalu</span><b class="rp">${rp(x.ongkos)}</b></div>${rute(x)}${tbl('ambil', x.id, 'Ambil', 'go')}</div>`).join(''));
 }
 
 /* ---------- pengelola ---------- */
@@ -183,7 +227,7 @@ function layarKelola() {
   $('nakun').textContent = D.baru ? ` (${D.baru})` : '';
   if (tab === 'pesanan') {
     const P = D.pesanan, hitung = (...s) => P.filter(o => s.includes(o.status)).length, minta = P.filter(o => o.bantuan), kunci = new Set(minta.map(o => o.id));
-    if (kenal && minta.some(o => !kenal.has(o.id))) beritahu('Ada yang minta bantuan', 'Buka halaman pengelola sekarang.'); kenal = kunci;
+    if (kenal && minta.some(o => !kenal.has(o.id))) { const b = minta.find(o => !kenal.has(o.id)); panggil({ judul: 'Ada yang minta bantuan', html: `<p class="pbesar">${esc(b.nama)}</p>${rute(b)}<p>Pengemudi ${esc(b.pengemudi || '-')}</p>`, teks: 'Buka halaman pengelola sekarang.', tutup: 'Lihat', merah: true, detik: 60 }); } kenal = kunci;
     $('alarm').innerHTML = minta.map(o => `<div class="alarm"><span><strong>Minta bantuan: ${esc(o.nama)}</strong>${o.hp ? `, <a href="${wa(o.hp)}" target="_blank" rel="noopener">${esc(o.hp)}</a>` : ''}<br>Pengemudi ${esc(o.pengemudi || '-')}${o.pengemudi_hp ? `, <a href="${wa(o.pengemudi_hp)}" target="_blank" rel="noopener">${esc(o.pengemudi_hp)}</a>` : ''}</span>${tbl('tangani', o.id, 'Sudah ditangani', '')}</div>`).join('');
     $('figs').innerHTML = [[hitung('menunggu'), 'menunggu'], [hitung('dijemput', 'diantar'), 'sedang jalan'], [hitung('selesai'), 'selesai hari ini'], [rp(P.filter(o => o.status === 'selesai').reduce((s, o) => s + o.ongkos, 0)), 'ongkos hari ini']].map(f => `<div><b>${f[0]}</b>${f[1]}</div>`).join('');
     if (G) { const J = P.filter(o => ['menunggu', 'dijemput', 'diantar'].includes(o.status)); am.rs = J.filter(o => o.status !== 'menunggu').map(o => ({ L: path({ x: o.ax, y: o.ay }, { x: o.bx, y: o.by_ }).L })); am.ps = J.map(o => ({ x: o.ax, y: o.ay, t: o.nama[0].toUpperCase(), c: o.status === 'menunggu' ? '#f2b705' : '#a3195b', i: o.status === 'menunggu' ? '#2a0f1d' : '#fff' })); am.draw(); }
@@ -210,7 +254,8 @@ const acak = () => { const h = 'abcdefghjkmnpqrstuvwxyz23456789', r = crypto.get
 const AKSI = {
   batalkan: async id => await tanya('Batalkan pesanan ini?') && jalankan(() => rpc('batalkan', { p_id: +id })),
   bantuan: async id => await tanya('Beri tahu pengelola bahwa Anda butuh bantuan?') && jalankan(() => rpc('minta_bantuan', { p_id: +id })),
-  siap: () => { try { audio ??= new AudioContext(); audio.resume(); } catch { } if (window.Notification?.permission === 'default') Notification.requestPermission(); return jalankan(() => rpc('atur_siap', { p_siap: true })); },
+  coba: async () => { nyalakanSuara(); try { await audio?.resume(); } catch { } bunyi(); if (D) { layar = ''; gambar(); } },
+  siap: () => { nyalakanSuara(); mintaIzin(); return jalankan(() => rpc('atur_siap', { p_siap: true })); },
   istirahat: () => jalankan(() => rpc('atur_siap', { p_siap: false })),
   ambil: id => jalankan(() => rpc('ambil', { p_id: +id })),
   lepas: async id => await tanya('Lepas pesanan ini supaya pengemudi lain bisa mengambil?') && jalankan(() => rpc('lepas', { p_id: +id })),
@@ -226,13 +271,14 @@ const AKSI = {
 };
 isi.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; return gambar(); } const b = e.target.closest('[data-aksi]'); if (b) AKSI[b.dataset.aksi](b.dataset.id); });
 isi.addEventListener('change', e => { const id = e.target.dataset.tunjuk, v = e.target.value; if (id && v) { e.target.blur(); jalankan(() => rpc('kelola', { p_id: +id, p_aksi: 'tunjuk', p_pengemudi: v })); } });
-$('keluar').onclick = async () => { if (!await tanya('Keluar dari Umma?')) return; if (D?.profil?.siap) try { await rpc('atur_siap', { p_siap: false }); } catch { } await sb.auth.signOut({ scope: 'local' }); D = null; kenal = null; pins = [null, null]; layarMasuk(); };
+$('keluar').onclick = async () => { if (!await tanya('Keluar dari Umma?')) return; if (D?.profil?.siap) try { await rpc('atur_siap', { p_siap: false }); } catch { } await sb.auth.signOut({ scope: 'local' }); D = null; kenal = null; dulu = undefined; tutupPanggilan(); jagaLayar(); pins = [null, null]; layarMasuk(); };
 
 /* ---------- menggambar dan menyegarkan ---------- */
 function gambar() {
   const p = D.profil; $('keluar').hidden = false; $('siapa').textContent = p?.nama || '';
   if (!p) { if (layar !== 'lengkapi') layarLengkapi(); return; }
   if (p.status !== 'aktif') return layarTunggu(p);
+  pantau(); jagaLayar();
   if (p.peran === 'pengemudi') return layarPengemudi();
   if (p.peran === 'pengelola') return layarKelola();
   if (D.aktif) return layarJalan(D.aktif);
@@ -249,10 +295,10 @@ async function mulai() {
   const { data } = await sb.auth.getSession(); if (!data.session) return location.hash === '#pengelola' ? layarDaftar() : layarMasuk(); layar = '';
   await segarkan();
   if (saluran) sb.removeChannel(saluran); let t;
-  saluran = sb.channel('denyut').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'denyut' }, () => { clearTimeout(t); t = setTimeout(() => { if (!document.hidden || D?.profil?.siap) segarkan(); }, 200 + Math.random() * 600); }).subscribe(s => { tersambung = s === 'SUBSCRIBED'; });
+  saluran = sb.channel('denyut').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'denyut' }, () => { clearTimeout(t); t = setTimeout(() => { if (!document.hidden || D?.profil?.siap || D?.aktif) segarkan(); }, 200 + Math.random() * 600); }).subscribe(s => { tersambung = s === 'SUBSCRIBED'; });
 }
 let terakhir = 0;
-setInterval(async () => { if (!D || layar === 'masuk' || layar === 'daftar' || (document.hidden && !D.profil?.siap)) return; if (Date.now() - terakhir < (tersambung ? 120000 : 20000)) return; terakhir = Date.now(); segarkan(); }, 5000);
+setInterval(async () => { if (!D || layar === 'masuk' || layar === 'daftar' || (document.hidden && !D.profil?.siap && !D.aktif)) return; if (Date.now() - terakhir < (tersambung ? 120000 : 20000)) return; terakhir = Date.now(); segarkan(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && D && layar !== 'masuk') segarkan(); });
 addEventListener('online', () => D && segarkan());
 
