@@ -47,15 +47,17 @@ function layarMasuk() {
     const { error } = await sb.auth.signInWithPassword({ email: `${hp}@${K.domainAkun}`, password: $('sandi').value });
     b.disabled = false; if (error) return kabar(/invalid/i.test(error.message) ? 'Nomor atau kata sandi salah.' : 'Belum bisa masuk. Coba lagi sebentar.'); await mulai(); };
 }
+// alamat dengan #pengelola: formulir untuk calon pengelola. Akunnya tetap menunggu; peran pengelola hanya bisa diberikan lewat Supabase.
 function layarDaftar() {
+  const kelola = location.hash === '#pengelola';
   layar = 'daftar';
-  isi.innerHTML = `<h1>Daftar Umma</h1><form id="fd">
-    <label>Daftar sebagai<select id="peran"><option value="penumpang">Penumpang</option><option value="pengemudi">Pengemudi</option></select></label>
+  isi.innerHTML = `<h1>${kelola ? 'Daftar pengelola Umma' : 'Daftar Umma'}</h1><form id="fd">
+    <label${kelola ? ' hidden' : ''}>Daftar sebagai<select id="peran"><option value="penumpang">Penumpang</option><option value="pengemudi">Pengemudi</option></select></label>
     <label>Nama lengkap<input id="nama" autocomplete="name" minlength="2" maxlength="60" required></label>
     <label>Nomor WhatsApp<input id="hp" type="tel" inputmode="tel" autocomplete="username" placeholder="08…" required></label>
     <label id="lplat" hidden>Nomor plat motor<input id="plat" maxlength="15" placeholder="BL 1234 AB"></label>
     <label>Buat kata sandi<input id="sandi" type="password" autocomplete="new-password" minlength="8" required><span class="mute">Minimal 8 huruf atau angka</span></label>
-    <label class="cek"><input id="setuju" type="checkbox" required><span>Saya perempuan. Saya setuju nama, nomor WhatsApp, dan tempat jemput saya dipakai Umma untuk melayani pesanan. Nomor saya hanya terlihat oleh pengelola dan pasangan pesanan yang sedang berjalan.</span></label>
+    <label class="cek"><input id="setuju" type="checkbox" required><span>${kelola ? 'Saya mendaftar sebagai pengelola Umma. Saya setuju nama dan nomor WhatsApp saya disimpan Umma, dan saya akan menjaga kerahasiaan data penumpang dan pengemudi.' : 'Saya perempuan. Saya setuju nama, nomor WhatsApp, dan tempat jemput saya dipakai Umma untuk melayani pesanan. Nomor saya hanya terlihat oleh pengelola dan pasangan pesanan yang sedang berjalan.'}</span></label>
     <button class="go">Daftar</button></form><p><button class="alt" id="kemasuk" style="width:100%">Sudah punya akun</button></p>`;
   $('kemasuk').onclick = layarMasuk;
   $('peran').onchange = () => { const d = $('peran').value === 'pengemudi'; $('lplat').hidden = !d; $('plat').required = d; };
@@ -244,7 +246,7 @@ async function segarkan() {
   try { await jalan; } finally { jalan = null; }
 }
 async function mulai() {
-  const { data } = await sb.auth.getSession(); if (!data.session) return layarMasuk(); layar = '';
+  const { data } = await sb.auth.getSession(); if (!data.session) return location.hash === '#pengelola' ? layarDaftar() : layarMasuk(); layar = '';
   await segarkan();
   if (saluran) sb.removeChannel(saluran); let t;
   saluran = sb.channel('denyut').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'denyut' }, () => { clearTimeout(t); t = setTimeout(() => { if (!document.hidden || D?.profil?.siap) segarkan(); }, 200 + Math.random() * 600); }).subscribe(s => { tersambung = s === 'SUBSCRIBED'; });
