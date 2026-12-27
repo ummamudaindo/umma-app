@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://dsjcftqbprnsaijibohj.supabase.co wss://dsjcftqbprnsaijibohj.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Umma, ojek perempuan</title>
+<meta name="description" content="Ojek khusus perempuan di Banda Aceh.">
+<meta name="theme-color" content="#a3195b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="aset/ikon-192.png"><link rel="apple-touch-icon" href="aset/ikon-192.png">
+<link rel="stylesheet" href="gaya.css">
+</head>
+<body>
+<header><strong>Umma</strong><span id="siapa"></span><button id="keluar" hidden>Keluar</button></header>
+<div id="pita" role="status" hidden></div>
+<main id="isi"><p class="tengah">Memuat…</p></main>
+<div id="pesan" role="alert" hidden></div>
+<dialog id="tanya"><p></p><div class="dua"><button value="tidak" class="alt">Tidak</button><button value="ya" class="go">Ya</button></div></dialog>
+<script src="konfig.js"></script>
+<script src="aset/supabase.js"></script>
+<script src="peta.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
