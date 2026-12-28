@@ -122,13 +122,13 @@ const ongkos = m => D.setelan.dasar + Math.ceil(Math.max(0, m - D.setelan.dasar_
 const jauh = () => pins[0] && pins[1] && Math.hypot(pins[0].x - pins[1].x, pins[0].y - pins[1].y) >= 60;
 function layarPesan() {
   layar = 'pesan'; isi.className = '';
-  isi.innerHTML = `<div id="nilai"></div>${petaHtml('pmap', '38vh', 'Peta Banda Aceh, ketuk untuk memilih tempat', 'penuh')}<div id="poin"></div><div id="tutup" class="job on" hidden><strong>Umma sedang tutup</strong></div><form id="fp">
+  isi.innerHTML = `<div id="fotosaya"></div><div id="nilai"></div>${petaHtml('pmap', '38vh', 'Peta Banda Aceh, ketuk untuk memilih tempat', 'penuh')}<div id="poin"></div><div id="tutup" class="job on" hidden><strong>Umma sedang tutup</strong></div><form id="fp">
     <div class="pick" data-k="A"><input id="from" role="combobox" aria-expanded="false" aria-label="Jemput di" placeholder="Jemput di mana?" autocomplete="off"><div class="sug" id="sfrom" hidden></div></div>
     <button type="button" class="alt" id="disini">Jemput di lokasi saya sekarang</button>
     <div class="pick b" data-k="B"><input id="to" role="combobox" aria-expanded="false" aria-label="Tujuan" placeholder="Mau ke mana?" autocomplete="off"><div class="sug" id="sto" hidden></div></div>
     <label>Patokan jemput<input id="note" maxlength="120" placeholder="Misalnya: depan kantin"></label>
     <div class="fare"><span>Ongkos<br><span class="mute" id="km">Bayar tunai</span></span><b class="rp" id="fare">–</b></div>
-    <p class="mute" id="err" role="status"></p><button class="go" id="kirim">Pesan ojek</button></form><div id="riwayat"></div><div id="fotosaya"></div>
+    <p class="mute" id="err" role="status"></p><button class="go" id="kirim">Pesan ojek</button></form><div id="riwayat"></div>
     <p class="mute" style="margin-top:32px"><button class="alt" id="hapusakun">Hapus akun saya</button></p>`;
   if (D.setelan.poin_aktif) rpc('poin_saya').then(n => { $('siapa').textContent = `${D.profil.nama}, ${n} poin`; if ($('poin')) $('poin').innerHTML = `<div class="fare" style="margin-bottom:12px"><span>Poin Anda<br><span class="mute">1 poin tiap kelipatan ${rp(D.setelan.poin_tiap)} dari ongkos</span></span><b class="rp">${n}</b></div>`; }).catch(() => { });
   fotoSaya(); nilaiKu = null; muatNilai();
@@ -175,7 +175,7 @@ function layarJalan(o) {
 }
 async function fotoSaya() {
   let b; try { b = await rpc('berkas_saya'); } catch { return; } const e = $('fotosaya'); if (!e) return; const ada = b.ada.includes('foto');
-  e.innerHTML = `<h2>Foto profil</h2><div class="row" style="justify-content:flex-start">${muka(D.profil.nama, 'besar')}<label class="alt pilih">${ada ? 'Ganti foto' : 'Tambah foto'}<input type="file" accept="image/*" id="gfoto"></label></div><p class="mute">Hanya dilihat pengelola dan pengemudi yang sedang menjemput Anda.</p>`;
+  e.innerHTML = `<div class="row profil">${muka(D.profil.nama, 'besar')}<span><strong>${esc(D.profil.nama)}</strong><br><label class="alt pilih">${ada ? 'Ganti foto' : 'Tambah foto'}<input type="file" accept="image/*" id="gfoto"></label></span></div>${ada ? '' : '<p class="mute">Foto hanya dilihat pengelola dan pengemudi yang sedang menjemput Anda.</p>'}`;
   if (ada) pasangMuka(e.querySelector('.muka'), b.id);
   $('gfoto').onchange = async v => { const f = v.target.files[0]; if (!f) return; kabar('Mengirim foto…'); try { await unggah({ foto: await kecilkan(f, 640) }, true); kabar('Foto tersimpan.'); } catch (x) { kabar(x.message); } fotoSaya(); };
 }
@@ -185,7 +185,7 @@ async function fotoSopir() {
   if (ada) pasangMuka(e.querySelector('.muka'), b.id);
   $('gfoto').onchange = async v => { const f = v.target.files[0]; if (!f) return; kabar('Mengirim foto…'); try { const g = await kecilkan(f, 640); if (ada) { await unggah({ fotobaru: g }, true); await rpc('ajukan_foto'); kabar('Foto terkirim. Tunggu persetujuan pengelola.'); } else { await unggah({ foto: g }, false); kabar('Foto tersimpan.'); } } catch (x) { kabar(x.message); } fotoSopir(); };
 }
-// hari ini tampil lengkap; 4 minggu terakhir dilipat per minggu, yang lebih lama per bulan
+// untuk pengelola: 4 minggu terakhir dilipat per minggu, yang lebih lama per bulan
 const hariWIB = t => Math.floor((new Date(t).getTime() + 7 * 3600e3) / 864e5), tglHari = (h, o) => new Date(h * 864e5).toLocaleDateString('id-ID', { timeZone: 'UTC', ...o });
 function lipatRiwayat(L, kini) {
   const K = new Map(), senin = kini - (kini + 3) % 7;
@@ -202,9 +202,15 @@ let riwayatAkhir = '';
 async function riwayat() {
   const e = $('riwayat'), tanda = D.riwayat.map(o => o.id + o.status).join() + hariWIB(Date.now() + selisih); if (!e || (tanda === riwayatAkhir && e.innerHTML)) return; riwayatAkhir = tanda;
   let L; try { L = await rpc('riwayat_saya'); } catch { L = D.riwayat; } if (!e.isConnected) return;
-  const G2 = lipatRiwayat(L, hariWIB(Date.now() + selisih)), hari = G2.find(g => g.k === 'hari');
-  e.innerHTML = !L.length ? '' : `<h2>Perjalanan hari ini</h2>${hari ? hari.L.map(kartuJalan).join('') : '<p class="mute">Belum ada perjalanan hari ini.</p>'}` + (G2.length > (hari ? 1 : 0) ? '<h2>Sebelumnya</h2>' : '') + G2.filter(g => g !== hari).map(g => { const s = g.L.filter(o => o.status === 'selesai'), b = g.L.length - s.length;
-    return `<details class="lipat"><summary>${g.n}<br><span class="mute">${s.length} perjalanan, ${rp(s.reduce((n, o) => n + o.ongkos, 0))}${b ? `, ${b} batal` : ''}</span></summary>${g.L.map(kartuJalan).join('')}</details>`; }).join('');
+  e.innerHTML = L.length ? `<h2>3 perjalanan terakhir</h2>${L.slice(0, 3).map(kartuJalan).join('')}<p class="mute">Riwayat lengkap disimpan pengelola Umma.</p>` : '';
+}
+// riwayat lengkap satu akun, hanya untuk pengelola
+async function lihatRiwayat(id) {
+  const q = daftarAkun.find(x => x.id === id), d = $('gambar'); let L; try { L = await rpc('riwayat_akun', { p_id: id }); } catch (e) { return kabar(e.message); }
+  const grup = lipatRiwayat(L, hariWIB(Date.now() + selisih)), sel = L.filter(o => o.status === 'selesai');
+  d.innerHTML = `<h2>Riwayat ${esc(q?.nama || '')}</h2><p>${sel.length} perjalanan selesai, ${L.length - sel.length} batal, total ${rp(sel.reduce((n, o) => n + o.ongkos, 0))}. <span class="mute">12 bulan terakhir.</span></p><div class="isiriwayat">${grup.map((g, i) => { const t = g.L.filter(o => o.status === 'selesai'), b = g.L.length - t.length;
+    return `<details class="lipat" ${i ? '' : 'open'}><summary>${g.n}<br><span class="mute">${t.length} perjalanan, ${rp(t.reduce((n, o) => n + o.ongkos, 0))}${b ? `, ${b} batal` : ''}</span></summary>${g.L.map(kartuJalan).join('')}</details>`; }).join('') || '<p class="mute">Belum ada perjalanan.</p>'}</div><button class="go" id="tr">Tutup</button>`;
+  $('tr').onclick = () => d.close(); d.showModal();
 }
 
 /* ---------- rating ---------- */
@@ -463,7 +469,7 @@ async function putusFoto(id, pakai) {
 }
 async function muatAkun() {
   try { const [a, k2] = await Promise.all([rpc('akun', { p_status: $('fa').value, p_cari: $('qa').value.trim() }), rpc('ringkas')]); if (!$('lakun')) return; daftarAkun = a;
-    $('lakun').innerHTML = a.map(p => `<div class="ord akun"><div>${muka(p.nama, 'besar').replace('<span', `<span data-muka="${esc(p.berkas.includes('foto') ? p.id : '')}"`)}</div><div style="grid-column:auto"><strong>${esc(p.nama)}</strong><br><a href="${wa(p.hp)}" target="_blank" rel="noopener">${esc(p.hp)}</a></div><div style="grid-column:auto">${p.peran === 'pengemudi' ? 'Pengemudi, ' + esc(p.plat) : p.peran === 'pengelola' ? 'Pengelola' : `Penumpang, ${k2.poin[p.hp] || 0} poin`}<br>${p.peran !== 'pengelola' && p.status !== 'menunggu' ? bintang(k2.nilai[p.hp]) + '<br>' : ''}<span class="tag ${p.status === 'aktif' ? 'aktif' : ''}">${NAMA[p.status]}</span>${p.peran === 'pengemudi' && !p.diperiksa && ['foto', 'ktp', 'stnk'].some(j => !p.berkas.includes(j)) ? `<br><span class="late">Belum ada ${['foto', 'ktp', 'stnk'].filter(j => !p.berkas.includes(j)).map(j => j === 'foto' ? 'foto' : j.toUpperCase()).join(', ')}</span>` : ''}</div><div style="grid-column:auto;display:flex;flex-wrap:wrap;gap:6px">${['ktp', 'stnk'].filter(j => p.berkas.includes(j)).map(j => tbl('lihat' + j, p.id, 'Lihat ' + j.toUpperCase(), 'alt')).join('')}${p.peran === 'pengemudi' && p.status === 'aktif' && !p.diperiksa && ['foto', 'ktp', 'stnk'].every(j => p.berkas.includes(j)) ? tbl('periksa', p.id, 'Berkas sudah saya periksa', 'go') : ''}${p.status !== 'menunggu' && p.diperiksa && (p.berkas.includes('ktp') || p.berkas.includes('stnk')) ? tbl('hapusberkas', p.id, 'Hapus KTP dan STNK', 'alt') : ''}${p.peran === 'pengelola' ? '' : (p.status !== 'aktif' ? tbl('setujui', p.id, 'Setujui', 'go') : tbl('blokir', p.id, 'Blokir', 'alt') + tbl('sandi', p.id, 'Ganti sandi', 'alt')) + (p.status === 'menunggu' ? tbl('tolak', p.id, 'Tolak', 'alt') : '')}</div>${dataLama(p.lama)}</div>`).join('') || '<p class="tengah">Tidak ada akun di sini.</p>'; $('lakun').querySelectorAll('[data-muka]').forEach(e => pasangMuka(e, e.dataset.muka));
+    $('lakun').innerHTML = a.map(p => `<div class="ord akun"><div>${muka(p.nama, 'besar').replace('<span', `<span data-muka="${esc(p.berkas.includes('foto') ? p.id : '')}"`)}</div><div style="grid-column:auto"><strong>${esc(p.nama)}</strong><br><a href="${wa(p.hp)}" target="_blank" rel="noopener">${esc(p.hp)}</a></div><div style="grid-column:auto">${p.peran === 'pengemudi' ? 'Pengemudi, ' + esc(p.plat) : p.peran === 'pengelola' ? 'Pengelola' : `Penumpang, ${k2.poin[p.hp] || 0} poin`}<br>${p.peran !== 'pengelola' && p.status !== 'menunggu' ? bintang(k2.nilai[p.hp]) + '<br>' : ''}<span class="tag ${p.status === 'aktif' ? 'aktif' : ''}">${NAMA[p.status]}</span>${p.peran === 'pengemudi' && !p.diperiksa && ['foto', 'ktp', 'stnk'].some(j => !p.berkas.includes(j)) ? `<br><span class="late">Belum ada ${['foto', 'ktp', 'stnk'].filter(j => !p.berkas.includes(j)).map(j => j === 'foto' ? 'foto' : j.toUpperCase()).join(', ')}</span>` : ''}</div><div style="grid-column:auto;display:flex;flex-wrap:wrap;gap:6px">${['ktp', 'stnk'].filter(j => p.berkas.includes(j)).map(j => tbl('lihat' + j, p.id, 'Lihat ' + j.toUpperCase(), 'alt')).join('')}${p.peran === 'pengemudi' && p.status === 'aktif' && !p.diperiksa && ['foto', 'ktp', 'stnk'].every(j => p.berkas.includes(j)) ? tbl('periksa', p.id, 'Berkas sudah saya periksa', 'go') : ''}${p.status !== 'menunggu' && p.diperiksa && (p.berkas.includes('ktp') || p.berkas.includes('stnk')) ? tbl('hapusberkas', p.id, 'Hapus KTP dan STNK', 'alt') : ''}${p.peran === 'pengelola' || p.status === 'menunggu' ? '' : tbl('riwayat', p.id, 'Riwayat', 'alt')}${p.peran === 'pengelola' ? '' : (p.status !== 'aktif' ? tbl('setujui', p.id, 'Setujui', 'go') : tbl('blokir', p.id, 'Blokir', 'alt') + tbl('sandi', p.id, 'Ganti sandi', 'alt')) + (p.status === 'menunggu' ? tbl('tolak', p.id, 'Tolak', 'alt') : '')}</div>${dataLama(p.lama)}</div>`).join('') || '<p class="tengah">Tidak ada akun di sini.</p>'; $('lakun').querySelectorAll('[data-muka]').forEach(e => pasangMuka(e, e.dataset.muka));
   } catch (e) { kabar(e.message); }
 }
 
@@ -488,6 +494,7 @@ const AKSI = {
   tolak: async id => await tanya('Tolak pendaftaran ini? KTP dan STNK-nya ikut dihapus.') && jalankan(async () => { await rpc('atur_akun', { p_id: id, p_status: 'ditolak' }); await buangBerkas(id); }),
   lihatktp: id => bukaBerkas(id, 'ktp'), lihatstnk: id => bukaBerkas(id, 'stnk'),
   fotoya: id => jalankan(() => putusFoto(id, true)).then(ok => ok && kabar('Foto baru sudah dipakai.')), fototidak: async id => await tanya('Tolak foto baru ini? Foto lama tetap dipakai.') && jalankan(() => putusFoto(id, false)),
+  riwayat: id => lihatRiwayat(id),
   isisaldo: id => formSaldo(id), lapor: () => formLapor(), periksatransfer: id => formTransfer(id), nilai: x => { const [i, b] = x.split(':').map(Number); formNilai(i, b); }, rute: id => lihatRute(id),
   kepeta: id => { const d = sopir.find(x => x.id === id); if (!d || !am) return; const p = keXY(d.lat, d.lon); am.v = { x: p.x, y: p.y, k: .3 }; am.draw(); $('amap').scrollIntoView({ block: 'center' }); if (!diWilayah(p)) kabar('Pengemudi ini di luar wilayah peta Umma. Pakai tombol Google Maps.'); },
   periksa: async id => await tanya('KTP, STNK, dan wajahnya sudah cocok?') && jalankan(() => rpc('atur_akun', { p_id: id, p_status: 'aktif' })),
