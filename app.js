@@ -179,7 +179,27 @@ async function fotoSaya() {
   if (ada) pasangMuka(e.querySelector('.muka'), b.id);
   $('gfoto').onchange = async v => { const f = v.target.files[0]; if (!f) return; kabar('Mengirim foto…'); try { await unggah({ foto: await kecilkan(f, 640) }, true); kabar('Foto tersimpan.'); } catch (x) { kabar(x.message); } fotoSaya(); };
 }
-function riwayat() { const e = $('riwayat'); if (e) e.innerHTML = D.riwayat.length ? '<h2>Perjalanan terakhir</h2>' + D.riwayat.map(o => `<div class="job"><div class="row"><span>${new Date(o.dibuat).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' })}, ${jam(o.dibuat)}</span><span class="tag">${NAMA[o.status]}</span></div><div>${esc(o.a_nama)}<br>ke ${esc(o.b_nama)}</div><div class="row"><span class="mute">${esc(o.nama || '')}</span><strong>${rp(o.ongkos)}</strong></div></div>`).join('') : ''; }
+// hari ini tampil lengkap; 4 minggu terakhir dilipat per minggu, yang lebih lama per bulan
+const hariWIB = t => Math.floor((new Date(t).getTime() + 7 * 3600e3) / 864e5), tglHari = (h, o) => new Date(h * 864e5).toLocaleDateString('id-ID', { timeZone: 'UTC', ...o });
+function lipatRiwayat(L, kini) {
+  const K = new Map(), senin = kini - (kini + 3) % 7;
+  for (const o of L) { const h = hariWIB(o.dibuat); let k, n;
+    if (h >= kini) [k, n] = ['hari', 'Hari ini'];
+    else { const w = Math.ceil((senin - h) / 7), a = senin - 7 * Math.max(0, w), d = { day: 'numeric', month: 'short' };
+      if (w <= 3) [k, n] = ['m' + Math.max(0, w), w <= 0 ? 'Minggu ini' : w === 1 ? 'Minggu lalu' : `${tglHari(a, d)} sampai ${tglHari(a + 6, d)}`];
+      else n = k = tglHari(h, { month: 'long', year: 'numeric' }); }
+    if (!K.has(k)) K.set(k, { k, n, L: [] }); K.get(k).L.push(o); }
+  return [...K.values()];
+}
+const kartuJalan = o => `<div class="job"><div class="row"><span>${new Date(o.dibuat).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' })}, ${jam(o.dibuat)}</span><span class="tag">${NAMA[o.status]}</span></div><div>${esc(o.a_nama)}<br>ke ${esc(o.b_nama)}</div><div class="row"><span class="mute">${esc(o.nama || '')}</span><strong>${rp(o.ongkos)}</strong></div></div>`;
+let riwayatAkhir = '';
+async function riwayat() {
+  const e = $('riwayat'), tanda = D.riwayat.map(o => o.id + o.status).join() + hariWIB(Date.now() + selisih); if (!e || (tanda === riwayatAkhir && e.innerHTML)) return; riwayatAkhir = tanda;
+  let L; try { L = await rpc('riwayat_saya'); } catch { L = D.riwayat; } if (!e.isConnected) return;
+  const G2 = lipatRiwayat(L, hariWIB(Date.now() + selisih)), hari = G2.find(g => g.k === 'hari');
+  e.innerHTML = !L.length ? '' : `<h2>Perjalanan hari ini</h2>${hari ? hari.L.map(kartuJalan).join('') : '<p class="mute">Belum ada perjalanan hari ini.</p>'}` + (G2.length > (hari ? 1 : 0) ? '<h2>Sebelumnya</h2>' : '') + G2.filter(g => g !== hari).map(g => { const s = g.L.filter(o => o.status === 'selesai'), b = g.L.length - s.length;
+    return `<details class="lipat"><summary>${g.n}<br><span class="mute">${s.length} perjalanan, ${rp(s.reduce((n, o) => n + o.ongkos, 0))}${b ? `, ${b} batal` : ''}</span></summary>${g.L.map(kartuJalan).join('')}</details>`; }).join('');
+}
 
 /* ---------- rating ---------- */
 const bintang = r => r?.n ? `<span class="bintang">★ ${Number(r.rata).toLocaleString('id-ID')}</span> <span class="mute">(${r.n} penilaian)</span>` : '<span class="mute">Belum ada penilaian</span>';
