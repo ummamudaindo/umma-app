@@ -309,7 +309,7 @@ function kotakSaldo() {
   const s = saldoKu; if (!s) return ''; if (s.blokir) { const t = new Date(s.blokir).getTime(); return `<div class="job tunggak"><div class="row"><span>Diblokir sampai<br><strong>${tglJam(t)}</strong></span><span class="mundur"><b data-mundur="${t}">${sisaWaktu(t)}</b><br>lagi</span></div></div>`; }
   if (!s.aktif) return ''; const sampai = aktifSampai(s.jatuh, s.saldo, s.iuran, s.hari), dekat = !s.tunggak && sampai - Date.now() - selisih < 2 * 864e5, t = s.transfer;
   return `<div class="job ${s.tunggak ? 'tunggak' : 'on'}">${s.tunggak ? '<strong>Masa aktif sudah habis.</strong>' : `<div class="row"><span>Akun aktif sampai<br><strong>${tglJam(sampai)}</strong></span><span class="mundur"><b data-mundur="${sampai}">${sisaWaktu(sampai)}</b><br>lagi</span></div>${dekat ? '<strong class="late">Segera perpanjang supaya akun tidak diblokir.</strong>' : ''}`}
-    ${t?.status === 'menunggu' ? '<strong>Bukti transfer sedang diperiksa pengelola.</strong>' : `${t?.status === 'ditolak' && Date.now() + selisih - new Date(t.diputus) < 3 * 864e5 ? `<strong class="late">Bukti transfer ditolak. ${esc(t.alasan || 'Hubungi pengelola.')}</strong>` : ''}<strong>Perpanjang ${s.hari} hari: ${rp(s.iuran)}</strong>${kotakRekening(s.info)}${tbl('lapor', 0, 'Sudah transfer? Kirim bukti', s.tunggak || dekat ? 'go' : 'alt')}`}</div>`;
+    ${t?.status === 'menunggu' ? '<strong>Bukti transfer sedang diperiksa pengelola.</strong>' : `${t?.status === 'ditolak' && Date.now() + selisih - new Date(t.diputus) < 3 * 864e5 ? `<strong class="late">Bukti transfer ditolak. ${esc(t.alasan || 'Hubungi pengelola.')}</strong>` : ''}${tbl('lapor', 0, 'Perpanjang masa aktif', s.tunggak || dekat ? 'go' : 'alt')}`}</div>`;
 }
 
 /* ---------- pengemudi ---------- */
