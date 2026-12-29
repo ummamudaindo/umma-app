@@ -91,6 +91,7 @@ function lihatSyarat(sopir) {
     <li>Foto wajah wajib saat mendaftar, tampak minimal 80%. Pengelola memeriksanya sebelum menyetujui akun.</li>
     <li>Nomor dan foto hanya terlihat oleh pengelola dan pasangan pesanan yang sedang berjalan.</li>
     ${sopir ? '<li>KTP, STNK, dan SIM C atau KTM diperiksa dan hanya dilihat pengelola Umma.</li><li>Lokasi pengemudi terlihat pengelola selama siap atau mengantar.</li>' : ''}
+    <li>Tempat favorit hanya terlihat oleh Anda. Tempat yang Anda usulkan diperiksa pengelola, lalu bisa dicari semua penumpang tanpa nama Anda.</li>
     <li>Akun bisa dihapus kapan saja. Nama, nomor, dan riwayat perjalanan disimpan pengelola paling lama 2 tahun demi keamanan.</li></ul><button class="go">Tutup</button>`;
   d.querySelector('button').onclick = () => d.close(); d.showModal();
 }
@@ -140,7 +141,25 @@ async function berkasKurang(p) {
 }
 
 /* ---------- penumpang ---------- */
-const semuaTempat = () => [...(D?.tempat || []).map(t => ({ ...t, k: 'Tempat Umma' })), ...(G?.S || [])];
+// tempat yang disimpan penumpang sendiri; hanya yang diusulkan dan diterima pengelola yang terlihat orang lain
+let favorit = [], namaBaru = '';
+const FAV = 'Favorit saya', USUL = { pribadi: 'Hanya Anda yang melihat', menunggu: 'Usulan sedang diperiksa pengelola', diterima: 'Sudah masuk peta Umma', ditolak: 'Usulan tidak dipakai, tetap tersimpan untuk Anda' };
+async function muatFavorit() { try { favorit = await rpc('tempat_saya'); } catch { return; } gambarFavorit(); }
+function gambarFavorit() { const e = $('favorit'); if (!e) return; const buka = e.querySelector('details')?.open;
+  e.innerHTML = favorit.length ? `<details${buka ? ' open' : ''}><summary>Tempat favorit saya (${favorit.length})</summary>${favorit.map(t => `<div class="row" style="flex-wrap:nowrap"><span><strong>${esc(t.n)}</strong><br><span class="mute">${USUL[t.u] || ''}</span></span>${tbl('buangtempat', t.id, 'Hapus', 'alt')}</div>`).join('')}</details>` : ''; }
+function simpanTempat() {
+  const ada = [0, 1].filter(i => pins[i]), d = $('gambar'); if (!ada.length) return kabar('Pilih dulu letaknya di peta atau lewat pencarian.');
+  const awal = ada.includes(fld) && namaBaru ? fld : ada[ada.length - 1];
+  d.innerHTML = `<h2>Simpan tempat</h2><form id="fs"><label>Tempat yang mana<select id="s1">${ada.map(i => `<option value="${i}" ${i === awal ? 'selected' : ''}>${i ? 'Tujuan' : 'Jemput'}: ${esc(pins[i].n)}</option>`).join('')}</select></label>
+    <label>Nama tempat<input id="s2" minlength="2" maxlength="80" placeholder="Misalnya: Kos Melati" required></label>
+    <label class="cek"><input id="s3" type="checkbox"><span>Usulkan juga ke peta Umma supaya semua penumpang bisa mencarinya. Pengelola memeriksanya dulu.</span></label>
+    <p class="mute">Jangan usulkan rumah atau kos pribadi. Tanpa centang ini, hanya Anda yang melihatnya.</p><button class="go">Simpan</button></form><button class="alt" id="s4" style="width:100%;margin-top:8px">Batal</button>`;
+  $('s2').value = namaBaru; $('s4').onclick = () => d.close();
+  $('fs').onsubmit = async e => { e.preventDefault(); const q = pins[+$('s1').value], b = d.querySelector('.go'), usul = $('s3').checked; if (!q) return d.close(); b.disabled = true;
+    try { await rpc('simpan_tempat', { p_nama: $('s2').value, p_x: Math.round(q.x), p_y: Math.round(q.y), p_usul: usul }); namaBaru = ''; d.close(); kabar(usul ? 'Tersimpan. Usulan Anda akan diperiksa pengelola.' : 'Tempat tersimpan di favorit Anda.'); muatFavorit(); } catch (x) { kabar(x.message); b.disabled = false; } };
+  d.showModal(); $('s2').focus();
+}
+const semuaTempat = () => [...favorit.map(t => ({ ...t, k: FAV })), ...(D?.tempat || []).map(t => ({ ...t, k: 'Tempat Umma' })), ...(G?.S || [])];
 const ongkos = m => D.setelan.dasar + Math.ceil(Math.max(0, m - D.setelan.dasar_meter) / 500) * D.setelan.tambah;
 const jauh = () => pins[0] && pins[1] && Math.hypot(pins[0].x - pins[1].x, pins[0].y - pins[1].y) >= 60;
 function layarPesan() {
@@ -149,14 +168,16 @@ function layarPesan() {
     <div class="pick" data-k="A"><input id="from" role="combobox" aria-expanded="false" aria-label="Jemput di" placeholder="Jemput di mana?" autocomplete="off"><div class="sug" id="sfrom" hidden></div></div>
     <button type="button" class="alt" id="disini">Jemput di lokasi saya sekarang</button>
     <div class="pick b" data-k="B"><input id="to" role="combobox" aria-expanded="false" aria-label="Tujuan" placeholder="Mau ke mana?" autocomplete="off"><div class="sug" id="sto" hidden></div></div>
+    <button type="button" class="alt" id="simpantempat">Simpan tempat ini ke favorit</button><div id="favorit"></div>
     <label>Patokan jemput<input id="note" maxlength="120" placeholder="Misalnya: depan kantin"></label>
     <div class="fare"><span>Ongkos<br><span class="mute" id="km">Bayar tunai</span></span><b class="rp" id="fare">–</b></div>
     <p class="mute" id="err" role="status"></p><button class="go" id="kirim">Pesan ojek</button></form><div id="riwayat"></div>
     <p class="mute" style="margin-top:32px"><button class="alt" id="hapusakun">Hapus akun saya</button></p>`;
   segarPoin();
   fotoSaya(); nilaiKu = null; muatNilai();
-  pm = mk($('pmap'), (x, y) => { document.activeElement?.blur?.(); pin(fld, { n: label(x, y), x: Math.round(x), y: Math.round(y) }); });
+  pm = mk($('pmap'), (x, y) => { document.activeElement?.blur?.(); pin(fld, { n: label(x, y), x: Math.round(x), y: Math.round(y) }); if (namaBaru) simpanTempat(); });
   ['from', 'to'].forEach(pasangCari);
+  namaBaru = ''; $('simpantempat').onclick = simpanTempat; gambarFavorit(); muatFavorit();
   $('disini').onclick = () => { if (!navigator.geolocation) return kabar('HP ini tidak mendukung lokasi.'); $('disini').disabled = true;
     navigator.geolocation.getCurrentPosition(l => { $('disini') && ($('disini').disabled = false); const p = keXY(l.coords.latitude, l.coords.longitude); if (!diWilayah(p)) return kabar('Lokasi Anda di luar wilayah Umma.'); if (l.coords.accuracy > 150) kabar('Lokasi kurang tepat. Periksa titiknya di peta.'); if (layar === 'pesan') pin(0, { n: label(p.x, p.y), ...p }); },
       () => { $('disini') && ($('disini').disabled = false); kabar('Lokasi tidak terbaca. Izinkan akses lokasi, atau ketuk di peta.'); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }); };
@@ -175,13 +196,15 @@ function lihat(pas) { if (!G || !pm) return; const [a, b] = pins, L = jauh() ? p
 function pasangCari(id, i) {
   const e = $(id), el = $('s' + id), tutup = () => { el.hidden = true; e.setAttribute('aria-expanded', false); }; let L = [];
   const cari = () => { const q = e.value.trim().toLowerCase().split(/\s+/).filter(Boolean), semua = semuaTempat();
-    L = q.length ? semua.map(p => { const n = p.n.toLowerCase(), k = w => n.includes(w) || (w === 'usk' && /unsyiah|syiah kuala/.test(n)) || (w === 'jl' && n.includes('jalan')) || (w === 'masjid' && n.includes('mesjid')); return [q.every(k) ? (p.k === 'Tempat Umma' ? -5 : 0) + (n.startsWith(q[0]) ? 0 : 1) + (p.k === 'Jalan' ? 2 : 0) + n.length / 200 : 99, p]; }).filter(x => x[0] < 99).sort((a, b) => a[0] - b[0]).slice(0, 8).map(x => x[1])
-      : [...semua.filter(p => p.k === 'Tempat Umma'), ...['Universitas Syiah Kuala', 'UIN Ar-Raniry', 'Masjid Raya Baiturrahman'].map(n => semua.find(p => p.n === n)).filter(Boolean)].slice(0, 12);
-    el.hidden = false; e.setAttribute('aria-expanded', true); el.innerHTML = L.map((p, j) => `<button type="button" data-j="${j}">${esc(p.n)}<br><span class="mute">${esc(p.k)}</span></button>`).join('') || '<p class="mute" style="padding:12px">Tidak ketemu. Ketuk tempatnya langsung di peta.</p>'; };
-  const pilih = p => { pin(i, { n: p.n, x: p.x, y: p.y }); tutup(); e.blur(); };
+    L = q.length ? semua.map(p => { const n = p.n.toLowerCase(), k = w => n.includes(w) || (w === 'usk' && /unsyiah|syiah kuala/.test(n)) || (w === 'jl' && n.includes('jalan')) || (w === 'masjid' && n.includes('mesjid')); return [q.every(k) ? (p.k === FAV ? -9 : p.k === 'Tempat Umma' ? -5 : 0) + (n.startsWith(q[0]) ? 0 : 1) + (p.k === 'Jalan' ? 2 : 0) + n.length / 200 : 99, p]; }).filter(x => x[0] < 99).sort((a, b) => a[0] - b[0]).slice(0, 8).map(x => x[1])
+      : [...semua.filter(p => p.k === FAV), ...semua.filter(p => p.k === 'Tempat Umma'), ...['Universitas Syiah Kuala', 'UIN Ar-Raniry', 'Masjid Raya Baiturrahman'].map(n => semua.find(p => p.n === n)).filter(Boolean)].slice(0, 12);
+    el.hidden = false; e.setAttribute('aria-expanded', true); el.innerHTML = L.map((p, j) => `<button type="button" data-j="${j}">${esc(p.n)}<br><span class="mute">${esc(p.k)}</span></button>`).join('') || '<p class="mute" style="padding:12px 12px 0">Tidak ketemu.</p>'; if (q.length) el.innerHTML += '<button type="button" data-tambah="1"><strong>Tempatnya tidak ada? Tambahkan</strong><br><span class="mute">Lalu ketuk letaknya di peta</span></button>'; };
+  const tambah = () => { namaBaru = e.value.trim().slice(0, 80); fld = i; harga(); tutup(); e.blur(); $('pmap').scrollIntoView({ block: 'center' }); kabar(`Ketuk letak ${namaBaru} di peta.`); };
+  // nama favorit seperti "Rumah" tidak jelas bagi pengemudi, jadi patokan terdekat ikut ditulis
+  const pilih = p => { namaBaru = ''; const l = p.k === FAV && G ? label(p.x, p.y) : ''; pin(i, { n: l && l !== p.n ? `${p.n} (${l})` : p.n, x: p.x, y: p.y }); tutup(); e.blur(); };
   e.onfocus = () => { fld = i; harga(); e.select(); cari(); }; e.oninput = () => { pins[i] = null; harga(); lihat(); cari(); }; e.onblur = () => setTimeout(() => { if (!el.contains(document.activeElement)) tutup(); }, 150);
   e.onkeydown = k => { if (k.key === 'Escape') tutup(); if (k.key === 'Enter') { k.preventDefault(); if (L[0] && !el.hidden) pilih(L[0]); } if (k.key === 'ArrowDown') { k.preventDefault(); el.querySelector('button')?.focus(); } };
-  el.onmousedown = k => k.preventDefault(); el.onclick = k => { const t = k.target.closest('button'); if (t) pilih(L[+t.dataset.j]); };
+  el.onmousedown = k => k.preventDefault(); el.onclick = k => { const t = k.target.closest('button'); if (t) t.dataset.tambah ? tambah() : pilih(L[+t.dataset.j]); };
   el.onkeydown = k => { const d = k.key === 'ArrowDown' ? 'nextElementSibling' : k.key === 'ArrowUp' ? 'previousElementSibling' : 0; if (d) { k.preventDefault(); (document.activeElement[d] || e).focus(); } };
 }
 const petaRute = (o, id) => { const c = document.querySelector(`#${id} canvas`); if (!c || !G) return; const m = mk($(id)), a = { x: o.ax, y: o.ay }, b = { x: o.bx, y: o.by_ }, L = path(a, b).L; m.rs = [{ L }]; m.ps = AB(a, b); m.fit(L); };
@@ -345,6 +368,10 @@ function pantau() {
     else panggil({ judul: 'Pesanan dibatalkan', html: `<p>${r.batal_oleh === 'pengelola' ? 'Pengelola Umma membatalkan pesanan ini.' : 'Pesanan ini sudah dibatalkan.'}</p>`, teks: 'Buka Umma untuk memesan lagi.', merah: true });
   }
 }
+// himbauan latihan, tampil sampai Umma mulai beroperasi 2 Januari 2027 supaya pesanan latihan tidak bercampur dengan yang asli
+const ajakLatihan = () => Date.now() + selisih >= Date.parse('2027-01-02T00:00:00+07:00') ? '' : `<div class="job on"><h2 style="margin:0">Latihan dulu sebelum 2 Januari</h2><p style="margin:0">Coba terima dan selesaikan pesanan memakai HP lain sebagai penumpang.</p><ol style="margin:0;padding-left:22px">
+  <li>Di HP lain, masuk dengan akun <strong>penumpang</strong>. Nomornya harus berbeda dari nomor Anda.</li><li>Di HP ini, tekan <strong>Saya siap</strong>.</li><li>Dari HP penumpang, buat satu pesanan.</li><li>Di HP ini, tekan <strong>Ambil</strong>, lalu <strong>Sudah dijemput</strong>, lalu <strong>Selesai</strong>.</li></ol>
+  <p class="mute" style="margin:0">Cocokkan nama penumpangnya dan ambil hanya pesanan latihan Anda sendiri. Pesanan latihan tidak perlu dibayar.</p></div>`;
 function layarPengemudi() {
   const p = D.profil, o = D.aktif, ada = new Set(D.tunggu.map(x => x.id));
   const baru = p.siap && !o ? D.tunggu.find(x => !kenal?.has(x.id)) : null;
@@ -360,7 +387,7 @@ function layarPengemudi() {
       <p>${naik ? tbl('diantar', o.id, 'Sudah dijemput', 'go') : tbl('selesai', o.id, 'Selesai, ongkos diterima', 'go')}</p><div class="dua">${naik ? tbl('lepas', o.id, 'Lepas pesanan', 'alt') : ''}${o.bantuan && !o.ditangani ? '<strong class="late">Pengelola sudah diberi tahu.</strong>' : tbl('bantuan', o.id, 'Minta bantuan', 'sos')}</div>`;
     petaRute(o, 'rmap'); mukaPasangan(o); return;
   }
-  isi.innerHTML = `<div class="row" style="margin-top:20px"><div><strong>${D.hari.n} perjalanan hari ini</strong><br><span class="mute">Ongkos ${rp(D.hari.rp)}</span></div>${blokirPengemudi() ? '' : tbl(p.siap ? 'istirahat' : 'siap', 0, p.siap ? 'Istirahat' : 'Saya siap', p.siap ? 'alt' : 'go').replace('class="go"', 'class="go" style="width:auto"')}</div><div id="nilai"></div>`
+  isi.innerHTML = `<div class="row" style="margin-top:20px"><div><strong>${D.hari.n} perjalanan hari ini</strong><br><span class="mute">Ongkos ${rp(D.hari.rp)}</span></div>${blokirPengemudi() ? '' : tbl(p.siap ? 'istirahat' : 'siap', 0, p.siap ? 'Istirahat' : 'Saya siap', p.siap ? 'alt' : 'go').replace('class="go"', 'class="go" style="width:auto"')}</div>${blokirPengemudi() ? '' : ajakLatihan()}<div id="nilai"></div>`
     + (saldoKu?.blokir ? '<h1>Akun diblokir 1 bulan</h1><p>Rata-rata rating Anda bintang 1. Setelah masa blokir selesai, rating dihitung dari awal lagi. Hubungi pengelola Umma kalau ini keliru.</p><div id="kurang"></div>' : blokirPengemudi() ? '<h1>Akun diblokir</h1><p>Masa aktif sudah habis. Perpanjang di bagian bawah halaman ini.</p><div id="kurang"></div>' : !p.siap ? '<h1>Anda sedang istirahat</h1><p>Tekan <strong>Saya siap</strong> untuk melihat pesanan.</p><div id="kurang"></div>'
       : `<h1>${D.tunggu.length ? D.tunggu.length + ' pesanan menunggu' : 'Belum ada pesanan'}</h1>${ketPush('Notifikasi menyala. Pesanan tetap masuk walau Umma ditutup atau layar HP mati.')}${ketGPS()}<p>Pastikan volume HP penuh. Bunyi paling keras kalau Umma tetap terbuka.</p>${audio?.state === 'running' ? '' : '<p class="late">Suara belum menyala. Tekan Coba bunyi.</p>'}${tbl('coba', 0, 'Coba bunyi', 'alt')}` + D.tunggu.map(x => `<div class="job"><div class="row"><span>${esc(x.nama)}, ${menit(x.dibuat)} menit lalu</span><b class="rp">${rp(x.ongkos)}</b></div>${rute(x)}${tbl('ambil', x.id, 'Ambil', 'go')}</div>`).join('')) + `<div id="fotosaya"></div><h2>Masa aktif</h2>${kotakSaldo() || '<p class="mute">Iuran sedang tidak berlaku.</p>'}`;
   gambarNilai(); fotoSopir();
@@ -376,11 +403,11 @@ function layarKelola() {
       pesanan: `<div id="alarm"></div><div id="ketpush"></div><div class="figs" id="figs"></div>${petaHtml('amap', 'min(400px,50vh)', 'Peta pesanan dan pengemudi')}<p class="mute" id="kunci"></p><div id="lokasi"></div><div class="dua" style="margin-top:14px"><input id="q" type="search" aria-label="Cari pesanan" placeholder="Cari nama atau tempat"><select id="flt" aria-label="Saring status"><option value="">Semua hari ini</option><option value="menunggu">Menunggu</option><option value="jalan">Sedang jalan</option><option value="selesai">Selesai</option><option value="batal">Batal</option></select></div><div id="list"></div>`,
       akun: `<div id="lfoto"></div><div class="dua"><input id="qa" type="search" aria-label="Cari akun" placeholder="Cari nama, nomor, atau plat"><select id="fa" aria-label="Saring akun"><option value="menunggu">Menunggu persetujuan</option><option value="aktif">Aktif</option><option value="diblokir">Diblokir</option><option value="ditolak">Ditolak</option><option value="">Semua</option></select></div><p class="mute">Hubungi nomornya lewat WhatsApp dan pastikan orangnya sebelum menyetujui.</p><div id="lakun"></div>`,
       rekap: `<div id="ltukar"></div><label style="max-width:320px">Rentang waktu<select id="rw"><option value="hari">Hari ini</option><option value="minggu">7 hari terakhir</option><option value="bulan">Bulan ini</option><option value="lalu">Bulan lalu</option></select></label><div id="lrekap"></div>`,
-      saldo: `<div id="ltransfer"></div><div id="lsaldo"></div><h2>Pengaturan iuran</h2><form id="fi" style="max-width:520px"><label class="cek"><input id="i1" type="checkbox"><span>Pengemudi wajib membayar iuran. Kalau saldo kurang saat jatuh tempo, akun diblokir otomatis.</span></label><div class="dua"><label>Bintang 5 (Rp)<input id="i2" type="number" min="1000" max="1000000" step="1000" required></label><label>Bintang 4 (Rp)<input id="i5" type="number" min="1000" max="1000000" step="1000" required></label></div><div class="dua"><label>Bintang 3 (Rp)<input id="i6" type="number" min="1000" max="1000000" step="1000" required></label><label>Bintang 2 (Rp)<input id="i7" type="number" min="1000" max="1000000" step="1000" required></label></div><p class="mute">Bintang 1 diblokir 1 bulan.</p><div class="dua"><label>Dibayar setiap (hari)<input id="i3" type="number" min="1" max="90" required></label><label>Rating berlaku setelah (penilaian)<input id="i8" type="number" min="1" max="100" required></label></div><p class="mute">Sebelum jumlah penilaiannya cukup, pengemudi membayar tarif bintang 5.</p><label>Cara membayar, tampil di HP pengemudi<input id="i4" maxlength="300" placeholder="Nama bank, nomor rekening, dan nama pemilik"></label><button class="go">Simpan iuran</button></form>`,
+      saldo: `<div style="max-width:520px">${tbl('topup', 0, 'Topup saldo manual', 'go')}</div><div id="ltransfer"></div><div id="lsaldo"></div><h2>Pengaturan iuran</h2><form id="fi" style="max-width:520px"><label class="cek"><input id="i1" type="checkbox"><span>Pengemudi wajib membayar iuran. Kalau saldo kurang saat jatuh tempo, akun diblokir otomatis.</span></label><div class="dua"><label>Bintang 5 (Rp)<input id="i2" type="number" min="1000" max="1000000" step="1000" required></label><label>Bintang 4 (Rp)<input id="i5" type="number" min="1000" max="1000000" step="1000" required></label></div><div class="dua"><label>Bintang 3 (Rp)<input id="i6" type="number" min="1000" max="1000000" step="1000" required></label><label>Bintang 2 (Rp)<input id="i7" type="number" min="1000" max="1000000" step="1000" required></label></div><p class="mute">Bintang 1 diblokir 1 bulan.</p><div class="dua"><label>Dibayar setiap (hari)<input id="i3" type="number" min="1" max="90" required></label><label>Rating berlaku setelah (penilaian)<input id="i8" type="number" min="1" max="100" required></label></div><p class="mute">Sebelum jumlah penilaiannya cukup, pengemudi membayar tarif bintang 5.</p><label>Cara membayar, tampil di HP pengemudi<input id="i4" maxlength="300" placeholder="Nama bank, nomor rekening, dan nama pemilik"></label><button class="go">Simpan iuran</button></form>`,
       atur: `<div class="dua3"><section><h2>Tarif</h2><form id="ft"><label>Ongkos awal (Rp)<input id="t1" type="number" min="0" step="500" required></label><label>Berlaku sampai jarak (meter)<input id="t2" type="number" min="0" step="100" required></label><label>Tambahan tiap 500 meter (Rp)<input id="t3" type="number" min="0" step="100" required></label><label class="cek"><input id="t4" type="checkbox"><span>Umma buka, penumpang bisa memesan</span></label><p class="mute" id="ct"></p><button class="go">Simpan tarif</button></form>
         <h2>Poin penumpang</h2><form id="fpn"><label class="cek"><input id="p1" type="checkbox"><span>Beri poin untuk setiap perjalanan yang selesai</span></label><label>1 poin tiap kelipatan ongkos (Rp)<input id="p2" type="number" min="1000" step="500" required></label><p class="mute">Perubahan berlaku untuk perjalanan berikutnya. Poin lama tidak berubah.</p><button class="go">Simpan poin</button></form>
         <h2>Hadiah tukar poin</h2><div id="lhadiah"></div>${tbl('tambahhadiah', 0, 'Tambah hadiah', 'alt')}</section>
-        <section><h2>Tempat Umma</h2><p class="mute">Ketuk peta, beri nama, lalu simpan. Tempat ini muncul paling atas saat penumpang mencari.</p>${petaHtml('tmap', '300px', 'Ketuk untuk menambah tempat')}<form id="fn" style="margin-top:12px"><label>Nama tempat<input id="nt" minlength="2" maxlength="80" placeholder="Misalnya: Gerbang UBBG" required></label><button class="go">Simpan tempat</button></form><div id="ltempat"></div></section></div>` }[tab];
+        <section><div id="lusul"></div><h2>Tempat Umma</h2><p class="mute">Ketuk peta, beri nama, lalu simpan. Tempat ini muncul paling atas saat penumpang mencari.</p>${petaHtml('tmap', '300px', 'Ketuk untuk menambah tempat')}<form id="fn" style="margin-top:12px"><label>Nama tempat<input id="nt" minlength="2" maxlength="80" placeholder="Misalnya: Gerbang UBBG" required></label><button class="go">Simpan tempat</button></form><div id="ltempat"></div></section></div>` }[tab];
     if (tab === 'pesanan') { am = mk($('amap')); am.fit([[900, 3700], [7700, 1300]]); $('q').oninput = $('flt').onchange = daftarPesanan; }
     if (tab === 'saldo') { const s = D.setelan; $('i1').checked = s.iuran_aktif; $('i2').value = s.iuran; $('i3').value = s.iuran_hari; $('i4').value = s.iuran_info; $('i5').value = s.iuran4; $('i6').value = s.iuran3; $('i7').value = s.iuran2; $('i8').value = s.nilai_min; $('fi').onsubmit = e => { e.preventDefault(); const a = { p_aktif: $('i1').checked, p_iuran: +$('i2').value, p_hari: +$('i3').value, p_info: $('i4').value }, b = { p_4: +$('i5').value, p_3: +$('i6').value, p_2: +$('i7').value, p_min: +$('i8').value }; jalankan(async () => { await rpc('atur_bintang', b); await rpc('atur_iuran', a); }).then(ok => ok && kabar('Pengaturan iuran tersimpan.')); }; }
     if (tab === 'rekap') $('rw').onchange = muatRekap;
@@ -394,7 +421,7 @@ function layarKelola() {
       $('fn').onsubmit = e => { e.preventDefault(); if (!tm.titik) return kabar('Ketuk dulu letaknya di peta.'); const a = { p_nama: $('nt').value, p_x: tm.titik.x, p_y: tm.titik.y }; jalankan(() => rpc('tambah_tempat', a)).then(ok => { if (ok) { tm.titik = null; $('nt').value = ''; gambarTempat(); kabar('Tempat tersimpan.'); } }); };
     }
   }
-  cekDaftarUlang(); cekTransfer(); cekTukar(); cekFoto(); { const n = D.baru + daftarFoto.length; $('nakun').textContent = n ? ` (${n})` : ''; }
+  cekDaftarUlang(); cekTransfer(); cekTukar(); cekFoto(); cekUsulan(); { const n = D.baru + daftarFoto.length; $('nakun').textContent = n ? ` (${n})` : ''; }
   if (tab === 'pesanan') {
     const P = D.pesanan, hitung = (...s) => P.filter(o => s.includes(o.status)).length, minta = P.filter(o => o.bantuan), kunci = new Set(minta.map(o => o.id));
     if (kenal && minta.some(o => !kenal.has(o.id))) { const b = minta.find(o => !kenal.has(o.id)); panggil({ judul: 'Ada yang minta bantuan', html: `<p class="pbesar">${esc(b.nama)}</p>${rute(b)}<p>Pengemudi ${esc(b.pengemudi || '-')}</p>`, teks: 'Buka halaman pengelola sekarang.', tutup: 'Lihat', merah: true, detik: 60 }); } kenal = kunci;
@@ -426,7 +453,12 @@ async function lihatRute(id) {
   d.innerHTML = `<h2>${esc(o.pengemudi || 'Tanpa pengemudi')}, ${jam(o.dibuat)}</h2><p>${esc(o.a_nama)} ke ${esc(o.b_nama)}</p>${petaHtml('jmap', '46vh', 'Rute perjalanan')}<p class="mute">Merah: rute rencana. ${J.length > 1 ? 'Hijau: jalan yang dilalui pengemudi.' : 'Jejak pengemudi tidak tercatat, biasanya karena Umma tidak terbuka di HP-nya atau GPS mati.'}</p><button class="go">Tutup</button>`;
   d.querySelector('.go').onclick = () => d.close(); d.showModal(); const m = mk($('jmap')); m.rs = [{ L: R }, ...(J.length > 1 ? [{ L: J, c: '#1d6b57' }] : [])]; m.ps = AB(a, b); m.fit([...R, ...J]);
 }
-function gambarTempat() { if (!tm) return; tm.ps = [...D.tempat.map(t => ({ x: t.x, y: t.y, t: t.n[0].toUpperCase(), c: '#a3195b' })), ...(tm.titik ? [{ ...tm.titik, t: '+', c: '#1d6b57' }] : [])]; tm.draw(); }
+let daftarUsulan = [];
+async function cekUsulan() {
+  try { daftarUsulan = await rpc('daftar_usulan'); } catch { return; } if ($('natur')) $('natur').textContent = daftarUsulan.length ? ` (${daftarUsulan.length})` : ''; const e = $('lusul'); if (!e || e.contains(document.activeElement)) return;
+  e.innerHTML = daftarUsulan.length ? `<h2>Usulan tempat dari penumpang</h2><p class="mute">Periksa letaknya di peta. Perbaiki namanya kalau perlu, dan tolak alamat rumah atau kos pribadi.</p>${daftarUsulan.map(t => `<div class="job on"><label>Nama tempat<input id="u${t.id}" maxlength="80" value="${esc(t.n)}"></label><span class="mute">Diusulkan ${esc(t.oleh)}${G ? '. Di peta sekarang: ' + esc(label(t.x, t.y)) : ''}</span>${tbl('lihatusul', t.id, 'Lihat di peta', 'alt')}<div class="dua">${tbl('usultidak', t.id, 'Tolak', 'alt')}${tbl('usulya', t.id, 'Terima', 'go')}</div></div>`).join('')}` : ''; gambarTempat();
+}
+function gambarTempat() { if (!tm) return; tm.ps = [...daftarUsulan.map(t => ({ x: t.x, y: t.y, t: '?', c: '#f2b705', i: '#2a0f1d' })), ...D.tempat.map(t => ({ x: t.x, y: t.y, t: t.n[0].toUpperCase(), c: '#a3195b' })), ...(tm.titik ? [{ ...tm.titik, t: '+', c: '#1d6b57' }] : [])]; tm.draw(); }
 function daftarPesanan() {
   const q = $('q').value.trim().toLowerCase(), f = $('flt').value;
   $('list').innerHTML = D.pesanan.filter(o => (!f || (f === 'jalan' ? ['dijemput', 'diantar'].includes(o.status) : o.status === f)) && (!q || [o.nama, o.a_nama, o.b_nama, o.pengemudi].join(' ').toLowerCase().includes(q))).map(o => {
@@ -464,6 +496,20 @@ function formTransfer(id) {
 let daftarTransfer = []; const sudahTransfer = new Set();
 async function cekTransfer() { try { daftarTransfer = await rpc('daftar_transfer'); } catch { return; } if ($('nsaldo')) $('nsaldo').textContent = daftarTransfer.length ? ` (${daftarTransfer.length})` : ''; const e = $('ltransfer'); if (e) e.innerHTML = daftarTransfer.length ? `<h2>Transfer yang perlu diperiksa</h2>${daftarTransfer.map(t => `<div class="job on"><div class="row"><span><strong>${esc(t.nama)}</strong>${t.tunggak ? ' <span class="late">diblokir</span>' : ''}<br><span class="mute">Dikirim ${tgl(t.waktu)} ${jam(t.waktu)}</span></span><b class="rp">${rp(t.jumlah)}</b></div>${tbl('periksatransfer', t.id, 'Periksa', 'go')}</div>`).join('')}` : '';
   const x = daftarTransfer.find(t => !sudahTransfer.has(t.id)); if (x && !panggilan && !$('gambar').open) { daftarTransfer.forEach(t => sudahTransfer.add(t.id)); panggil({ judul: 'Ada bukti transfer', html: `<p class="pbesar">${esc(x.nama)}</p><p class="pplat">${rp(x.jumlah)}</p><p>Cek dulu apakah dananya sudah masuk ke rekening.</p>`, teks: `${x.nama} mengirim bukti transfer ${rp(x.jumlah)}.`, tombol: '<button type="button" data-ketab="saldo">Periksa di menu Saldo</button>', tutup: 'Nanti', detik: 6 }); } }
+// topup manual: pengelola mencari pengemudinya dulu, lalu mencatat uang yang sudah diterima
+function formTopup() {
+  const d = $('gambar'), kunci = crypto.randomUUID(); if (!daftarSaldo.length) return kabar('Belum ada pengemudi aktif, atau daftarnya masih dimuat.');
+  d.innerHTML = `<h2>Topup saldo manual</h2><form id="ftp"><label>Cari pengemudi<input id="tp1" type="search" placeholder="Nama atau plat"></label><label>Pengemudi<select id="tp2" required></select></label><div class="fare"><span>Saldo sekarang</span><b class="rp" id="tp3">–</b></div>
+    <label>Jumlah (Rp)<input id="tp4" type="number" inputmode="numeric" min="1000" max="2000000" step="1000" required></label><label>Diterima lewat<select id="tp5"><option>Tunai</option><option>Transfer bank</option><option>Lainnya</option></select></label><label>Catatan (boleh kosong)<input id="tp6" maxlength="90" placeholder="Misalnya: diterima di posko"></label>
+    <label class="cek"><input id="tp7" type="checkbox" required><span>Uangnya sudah saya terima.</span></label><button class="go">Tambah saldo</button><button type="button" class="alt" id="tp8">Batal</button></form>`;
+  const pilihan = () => daftarSaldo.find(x => x.id === $('tp2').value), tampil = () => { const q = pilihan(); $('tp3').textContent = q ? rp(q.saldo) : '–'; if (q) $('tp4').value = q.iuran; };
+  const saring = () => { const c = $('tp1').value.trim().toLowerCase(); $('tp2').innerHTML = '<option value="">Pilih pengemudi</option>' + daftarSaldo.filter(x => `${x.nama} ${x.plat}`.toLowerCase().includes(c)).map(x => `<option value="${esc(x.id)}">${esc(x.nama)}, ${esc(x.plat)}</option>`).join(''); if (c && $('tp2').options.length === 2) $('tp2').selectedIndex = 1; tampil(); };
+  $('tp1').oninput = saring; $('tp1').onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); }; $('tp2').onchange = tampil; saring(); $('tp8').onclick = () => d.close();
+  $('ftp').onsubmit = async e => { e.preventDefault(); const q = pilihan(), n = +$('tp4').value, c = $('tp6').value.trim(); if (!q) return kabar('Pilih pengemudinya dulu.');
+    const a = { p_id: q.id, p_jumlah: n, p_catatan: `Topup manual, ${$('tp5').value}${c ? ', ' + c : ''}`, p_kunci: kunci }; if (!await tanya(`Tambah ${rp(n)} ke saldo ${q.nama}, ${q.plat}?`)) return;
+    const b = $('ftp').querySelector('.go'); b.disabled = true; if (await jalankan(() => rpc('isi_saldo', a))) { d.close(); kabar(`Saldo ${q.nama} bertambah ${rp(n)}.`); } else b.disabled = false; };
+  d.showModal();
+}
 function formSaldo(id) {
   const q = daftarSaldo.find(x => x.id === id); if (!q) return; const d = $('gambar'), kunci = crypto.randomUUID();
   d.innerHTML = `<h2>Isi saldo ${esc(q.nama)}</h2><form id="fs"><p class="mute">Catat hanya uang yang sudah Anda terima. Saldo sekarang ${rp(q.saldo)}.</p><label>Jumlah (Rp)<input id="s1" type="number" step="1000" min="-2000000" max="2000000" value="${q.iuran}" required></label><label>Catatan<input id="s2" maxlength="120" placeholder="Misalnya: tunai di posko"></label><p class="mute">Salah catat? Isi angka minus, misalnya -20000.</p><button class="go">Simpan</button><button type="button" class="alt" id="s3">Batal</button></form>`;
@@ -556,12 +602,16 @@ const AKSI = {
   tukar: () => formTukar(), ubahhadiah: id => formHadiah(id), tambahhadiah: () => formHadiah(0),
   beritukar: async id => { const k = daftarTukar.klaim.find(x => x.id === +id); if (k && await tanya(`${k.hadiah} dengan kode ${k.kode} sudah diterima ${k.nama}?`)) jalankan(() => rpc('putus_tukar', { p_id: k.id, p_beri: true })).then(ok => ok && kabar('Tercatat sudah diberikan.')); },
   bataltukar: async id => { const k = daftarTukar.klaim.find(x => x.id === +id); if (k && await tanya(`Batalkan kode ${k.kode}? ${k.poin} poin kembali ke ${k.nama}.`)) jalankan(() => rpc('putus_tukar', { p_id: k.id, p_beri: false })).then(ok => ok && kabar('Dibatalkan. Poin sudah kembali.')); },
-  isisaldo: id => formSaldo(id), lapor: () => formLapor(), periksatransfer: id => formTransfer(id), nilai: x => { const [i, b] = x.split(':').map(Number); formNilai(i, b); }, rute: id => lihatRute(id),
+  topup: () => formTopup(), isisaldo: id => formSaldo(id), lapor: () => formLapor(), periksatransfer: id => formTransfer(id), nilai: x => { const [i, b] = x.split(':').map(Number); formNilai(i, b); }, rute: id => lihatRute(id),
   kepeta: id => { const d = sopir.find(x => x.id === id); if (!d || !am) return; const p = keXY(d.lat, d.lon); am.v = { x: p.x, y: p.y, k: .3 }; am.draw(); $('amap').scrollIntoView({ block: 'center' }); if (!diWilayah(p)) kabar('Pengemudi ini di luar wilayah peta Umma. Pakai tombol Google Maps.'); },
   periksa: async id => await tanya('KTP, STNK, SIM C atau KTM, dan wajahnya sudah cocok?') && jalankan(() => rpc('atur_akun', { p_id: id, p_status: 'aktif' })),
   hapusberkas: async id => await tanya('Hapus gambar KTP, STNK, dan SIM atau KTM ini selamanya? Pengemudinya tetap aktif.') && jalankan(() => buangBerkas(id)),
   blokir: async id => await tanya('Blokir akun ini?') && jalankan(() => rpc('atur_akun', { p_id: id, p_status: 'diblokir' })),
   sandi: async id => { const p = daftarAkun.find(x => x.id === id); if (!await tanya(`Buat kata sandi baru untuk ${p?.nama}?`)) return; const s = acak(); if (await jalankan(() => rpc('sandi_baru', { p_id: id, p_sandi: s }))) { $('tanya').querySelector('p').textContent = `Kata sandi baru ${p?.nama}: ${s}. Catat dan kirim langsung ke orangnya.`; $('tanya').onclose = null; $('tanya').showModal(); } },
+  buangtempat: async id => await tanya('Hapus tempat ini dari favorit Anda?') && jalankan(() => rpc('buang_tempat', { p_id: +id })).then(ok => ok && muatFavorit()),
+  lihatusul: id => { const t = daftarUsulan.find(x => x.id === +id); if (!t || !tm) return; tm.v = { x: t.x, y: t.y, k: .45 }; tm.draw(); $('tmap').scrollIntoView({ block: 'center' }); },
+  usulya: id => { document.activeElement?.blur?.(); return jalankan(() => rpc('putus_usulan', { p_id: +id, p_terima: true, p_nama: $('u' + id).value })).then(ok => ok && kabar('Tempat masuk peta Umma.')); },
+  usultidak: async id => await tanya('Tolak usulan ini? Tempatnya tetap tersimpan untuk penumpang itu sendiri.') && jalankan(() => rpc('putus_usulan', { p_id: +id, p_terima: false, p_nama: '' })),
   hapustempat: async id => await tanya('Hapus tempat ini?') && jalankan(() => rpc('hapus_tempat', { p_id: +id })),
 };
 isi.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; return gambar(); } const b = e.target.closest('[data-aksi]'); if (b) AKSI[b.dataset.aksi](b.dataset.id); });
