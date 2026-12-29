@@ -164,14 +164,14 @@ const ongkos = m => D.setelan.dasar + Math.ceil(Math.max(0, m - D.setelan.dasar_
 const jauh = () => pins[0] && pins[1] && Math.hypot(pins[0].x - pins[1].x, pins[0].y - pins[1].y) >= 60;
 function layarPesan() {
   layar = 'pesan'; isi.className = '';
-  isi.innerHTML = `<div id="fotosaya"></div><div id="nilai"></div>${petaHtml('pmap', '38vh', 'Peta Banda Aceh, ketuk untuk memilih tempat', 'penuh')}<div id="poin"></div><div id="tutup" class="job on" hidden><strong>Umma sedang tutup</strong></div><form id="fp">
+  isi.innerHTML = `<div id="fotosaya"></div><div id="nilai"></div>${petaHtml('pmap', '38vh', 'Peta Banda Aceh, ketuk untuk memilih tempat', 'penuh')}<div id="tutup" class="job on" hidden><strong>Umma sedang tutup</strong></div><form id="fp">
     <div class="pick" data-k="A"><input id="from" role="combobox" aria-expanded="false" aria-label="Jemput di" placeholder="Jemput di mana?" autocomplete="off"><div class="sug" id="sfrom" hidden></div></div>
     <button type="button" class="alt" id="disini">Jemput di lokasi saya sekarang</button>
     <div class="pick b" data-k="B"><input id="to" role="combobox" aria-expanded="false" aria-label="Tujuan" placeholder="Mau ke mana?" autocomplete="off"><div class="sug" id="sto" hidden></div></div>
     <button type="button" class="alt" id="simpantempat">Simpan tempat ini ke favorit</button><div id="favorit"></div>
     <label>Patokan jemput<input id="note" maxlength="120" placeholder="Misalnya: depan kantin"></label>
     <div class="fare"><span>Ongkos<br><span class="mute" id="km">Bayar tunai</span></span><b class="rp" id="fare">–</b></div>
-    <p class="mute" id="err" role="status"></p><button class="go" id="kirim">Pesan ojek</button></form><div id="riwayat"></div>
+    <p class="mute" id="err" role="status"></p><button class="go" id="kirim">Pesan ojek</button></form><div id="riwayat"></div><div id="poin" style="margin-top:32px"></div>
     <p class="mute" style="margin-top:32px"><button class="alt" id="hapusakun">Hapus akun saya</button></p>`;
   segarPoin();
   fotoSaya(); nilaiKu = null; muatNilai();
