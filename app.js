@@ -91,7 +91,7 @@ function lihatSyarat(sopir) {
     <li>Foto wajah wajib saat mendaftar, tampak minimal 80%. Pengelola memeriksanya sebelum menyetujui akun.</li>
     <li>Nomor dan foto hanya terlihat oleh pengelola dan pasangan pesanan yang sedang berjalan.</li>
     ${sopir ? '<li>KTP, STNK, dan SIM C atau KTM diperiksa dan hanya dilihat pengelola Umma.</li><li>Lokasi pengemudi terlihat pengelola selama siap atau mengantar.</li>' : ''}
-    <li>Tempat favorit hanya terlihat oleh Anda. Tempat yang Anda usulkan diperiksa pengelola, lalu bisa dicari semua penumpang tanpa nama Anda.</li>
+    <li>Tempat favorit hanya terlihat oleh Anda.</li><li>Titik yang Anda ketuk di peta saat memesan dikirim ke pengelola untuk melengkapi peta Umma, tanpa menampilkan nama Anda ke penumpang lain. Rumah atau kos pribadi bisa dikecualikan.</li>
     <li>Akun bisa dihapus kapan saja. Nama, nomor, dan riwayat perjalanan disimpan pengelola paling lama 2 tahun demi keamanan.</li></ul><button class="go">Tutup</button>`;
   d.querySelector('button').onclick = () => d.close(); d.showModal();
 }
@@ -141,22 +141,35 @@ async function berkasKurang(p) {
 }
 
 /* ---------- penumpang ---------- */
+// tempat yang sering disebut di pesanan grup KIMI dan UMMA (10-29 Des 2026) dan belum ada di peta
+const SERING = ['Gampong Limpok', 'Kampus UBBG', 'Lorong KRH', 'FISIP USK', 'FTK Tarbiyah UIN, Gedung B', 'Pasar Rukoh', 'Simpang Rukoh', 'Ibnu Sina', 'Ruko BBG', 'Asrama IDB 2 UIN', 'Masjid Fathun Qarib UIN', 'Penginapan Aliya', 'Fakultas Psikologi UIN', 'Gedung Teater UIN', 'Hijrah Printing', 'Warung Print', 'Lorong Bakti', 'Lorong Ayahanda', 'Lorong Banna', 'Lorong BISPA, Baet', 'Lorong T. Daud Silang, Rukoh', 'Barabung', 'Simpang Tungkop', 'Tibang', 'Meunasah Papeun', 'Meunasah Manyang', 'Lhong Raya', 'Kantin Fakultas Teknik USK', 'Pojok Rumah', 'JF Kupie', 'Mixue Darussalam', 'Kebab Jaya Rasa', 'Zikra', 'Fantasi'];
+const belumAda = () => { const ada = new Set((D?.tempat || []).map(t => t.n.toLowerCase())); return SERING.filter(n => !ada.has(n.toLowerCase())); };
 // tempat yang disimpan penumpang sendiri; hanya yang diusulkan dan diterima pengelola yang terlihat orang lain
 let favorit = [], namaBaru = '';
 const FAV = 'Favorit saya', USUL = { pribadi: 'Hanya Anda yang melihat', menunggu: 'Usulan sedang diperiksa pengelola', diterima: 'Sudah masuk peta Umma', ditolak: 'Usulan tidak dipakai, tetap tersimpan untuk Anda' };
 async function muatFavorit() { try { favorit = await rpc('tempat_saya'); } catch { return; } gambarFavorit(); }
+// titik yang diketuk sendiri di peta: namanya ditanyakan di formulir, lalu dikirim ke pengelola bersama pesanannya
+const namaTitik = p => p.nama ? `${p.nama} (${p.dekat})`.slice(0, 120) : p.dekat;
+function ketukPeta(x, y) {
+  const e = $(['from', 'to'][fld]), nama = (namaBaru || (pins[fld] ? '' : e.value.trim().length > 2 ? e.value.trim() : '')).slice(0, 80), p = { x: Math.round(x), y: Math.round(y), dekat: label(x, y), nama, manual: true }; p.n = namaTitik(p); namaBaru = ''; pin(fld, p); }
+let capTitik = '';
+function gambarTitik() {
+  const e = $('namatitik'); if (!e) return; const L = [0, 1].filter(i => pins[i]?.manual), tanda = L.map(i => [i, pins[i].x, pins[i].y].join()).join('|'); if (tanda === capTitik && (e.innerHTML || !L.length)) return; capTitik = tanda;
+  e.innerHTML = L.length ? `<div class="job on">${L.map(i => `<label>Nama ${i ? 'tujuan' : 'tempat jemput'} yang Anda ketuk di peta<input data-titik="${i}" maxlength="80" placeholder="Misalnya: Warung Print" value="${esc(pins[i].nama)}"></label>`).join('')}<label class="cek"><input id="rahasia" type="checkbox"><span>Ini rumah atau kos pribadi, jangan simpan ke peta.</span></label><p class="mute" style="margin:0">Kalau tidak dicentang, titik ini diperiksa pengelola untuk melengkapi peta Umma.</p></div>` : '';
+  e.oninput = v => { const i = v.target.dataset.titik; if (i === undefined || !pins[i]) return; pins[i].nama = v.target.value.trim(); pins[i].n = namaTitik(pins[i]); $(['from', 'to'][i]).value = pins[i].n; };
+}
+function mulaiTandai(nama, i) { namaBaru = nama; fld = i; harga(); $('pmap').scrollIntoView({ block: 'center' }); kabar(`Ketuk letak ${nama} di peta. Perbesar petanya dulu supaya tepat.`); }
 function gambarFavorit() { const e = $('favorit'); if (!e) return; const buka = e.querySelector('details')?.open;
   e.innerHTML = favorit.length ? `<details${buka ? ' open' : ''}><summary>Tempat favorit saya (${favorit.length})</summary>${favorit.map(t => `<div class="row" style="flex-wrap:nowrap"><span><strong>${esc(t.n)}</strong><br><span class="mute">${USUL[t.u] || ''}</span></span>${tbl('buangtempat', t.id, 'Hapus', 'alt')}</div>`).join('')}</details>` : ''; }
 function simpanTempat() {
   const ada = [0, 1].filter(i => pins[i]), d = $('gambar'); if (!ada.length) return kabar('Pilih dulu letaknya di peta atau lewat pencarian.');
-  const awal = ada.includes(fld) && namaBaru ? fld : ada[ada.length - 1];
+  const awal = ada[ada.length - 1];
   d.innerHTML = `<h2>Simpan tempat</h2><form id="fs"><label>Tempat yang mana<select id="s1">${ada.map(i => `<option value="${i}" ${i === awal ? 'selected' : ''}>${i ? 'Tujuan' : 'Jemput'}: ${esc(pins[i].n)}</option>`).join('')}</select></label>
     <label>Nama tempat<input id="s2" minlength="2" maxlength="80" placeholder="Misalnya: Kos Melati" required></label>
-    <label class="cek"><input id="s3" type="checkbox"><span>Usulkan juga ke peta Umma supaya semua penumpang bisa mencarinya. Pengelola memeriksanya dulu.</span></label>
-    <p class="mute">Jangan usulkan rumah atau kos pribadi. Tanpa centang ini, hanya Anda yang melihatnya.</p><button class="go">Simpan</button></form><button class="alt" id="s4" style="width:100%;margin-top:8px">Batal</button>`;
-  $('s2').value = namaBaru; $('s4').onclick = () => d.close();
-  $('fs').onsubmit = async e => { e.preventDefault(); const q = pins[+$('s1').value], b = d.querySelector('.go'), usul = $('s3').checked; if (!q) return d.close(); b.disabled = true;
-    try { await rpc('simpan_tempat', { p_nama: $('s2').value, p_x: Math.round(q.x), p_y: Math.round(q.y), p_usul: usul }); namaBaru = ''; d.close(); kabar(usul ? 'Tersimpan. Usulan Anda akan diperiksa pengelola.' : 'Tempat tersimpan di favorit Anda.'); muatFavorit(); } catch (x) { kabar(x.message); b.disabled = false; } };
+    <p class="mute">Hanya Anda yang melihat favorit ini.</p><button class="go">Simpan</button></form><button class="alt" id="s4" style="width:100%;margin-top:8px">Batal</button>`;
+  const isi2 = () => { $('s2').value = pins[+$('s1').value]?.nama || ''; }; $('s1').onchange = isi2; isi2(); $('s4').onclick = () => d.close();
+  $('fs').onsubmit = async e => { e.preventDefault(); const q = pins[+$('s1').value], b = d.querySelector('.go'); if (!q) return d.close(); b.disabled = true;
+    try { await rpc('simpan_tempat', { p_nama: $('s2').value, p_x: Math.round(q.x), p_y: Math.round(q.y), p_usul: false }); d.close(); kabar('Tempat tersimpan di favorit Anda.'); muatFavorit(); } catch (x) { kabar(x.message); b.disabled = false; } };
   d.showModal(); $('s2').focus();
 }
 const semuaTempat = () => [...favorit.map(t => ({ ...t, k: FAV })), ...(D?.tempat || []).map(t => ({ ...t, k: 'Tempat Umma' })), ...(G?.S || [])];
@@ -168,26 +181,27 @@ function layarPesan() {
     <div class="pick" data-k="A"><input id="from" role="combobox" aria-expanded="false" aria-label="Jemput di" placeholder="Jemput di mana?" autocomplete="off"><div class="sug" id="sfrom" hidden></div></div>
     <button type="button" class="alt" id="disini">Jemput di lokasi saya sekarang</button>
     <div class="pick b" data-k="B"><input id="to" role="combobox" aria-expanded="false" aria-label="Tujuan" placeholder="Mau ke mana?" autocomplete="off"><div class="sug" id="sto" hidden></div></div>
-    <button type="button" class="alt" id="simpantempat">Simpan tempat ini ke favorit</button><div id="favorit"></div>
+    <div id="namatitik"></div><button type="button" class="alt" id="simpantempat">Simpan tempat ini ke favorit</button><div id="favorit"></div>
     <label>Patokan jemput<input id="note" maxlength="120" placeholder="Misalnya: depan kantin"></label>
     <div class="fare"><span>Ongkos<br><span class="mute" id="km">Bayar tunai</span></span><b class="rp" id="fare">–</b></div>
     <p class="mute" id="err" role="status"></p><button class="go" id="kirim">Pesan ojek</button></form><div id="riwayat"></div><div id="poin" style="margin-top:32px"></div>
     <p class="mute" style="margin-top:32px"><button class="alt" id="hapusakun">Hapus akun saya</button></p>`;
   segarPoin();
   fotoSaya(); nilaiKu = null; muatNilai();
-  pm = mk($('pmap'), (x, y) => { document.activeElement?.blur?.(); pin(fld, { n: label(x, y), x: Math.round(x), y: Math.round(y) }); if (namaBaru) simpanTempat(); });
+  pm = mk($('pmap'), (x, y) => { document.activeElement?.blur?.(); ketukPeta(x, y); });
   ['from', 'to'].forEach(pasangCari);
-  namaBaru = ''; $('simpantempat').onclick = simpanTempat; gambarFavorit(); muatFavorit();
+  namaBaru = capTitik = ''; $('simpantempat').onclick = simpanTempat; gambarFavorit(); muatFavorit();
   $('disini').onclick = () => { if (!navigator.geolocation) return kabar('HP ini tidak mendukung lokasi.'); $('disini').disabled = true;
     navigator.geolocation.getCurrentPosition(l => { $('disini') && ($('disini').disabled = false); const p = keXY(l.coords.latitude, l.coords.longitude); if (!diWilayah(p)) return kabar('Lokasi Anda di luar wilayah Umma.'); if (l.coords.accuracy > 150) kabar('Lokasi kurang tepat. Periksa titiknya di peta.'); if (layar === 'pesan') pin(0, { n: label(p.x, p.y), ...p }); },
       () => { $('disini') && ($('disini').disabled = false); kabar('Lokasi tidak terbaca. Izinkan akses lokasi, atau ketuk di peta.'); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }); };
-  $('fp').onsubmit = e => { e.preventDefault(); if (!harga() || !G) return; const [a, b] = pins, m = path(a, b).m, note = $('note').value;
-    pasangPush(true); $('kirim').disabled = true; jalankan(() => rpc('pesan', { p_a: a.n.slice(0, 120), p_ax: a.x, p_ay: a.y, p_b: b.n.slice(0, 120), p_bx: b.x, p_by: b.y, p_patokan: note, p_meter: m })).then(ok => { if (ok) pins = [null, null]; else if ($('kirim')) $('kirim').disabled = false; }); };
+  $('fp').onsubmit = e => { e.preventDefault(); if (!harga() || !G) return; const [a, b] = pins, m = path(a, b).m, note = $('note').value, titik = $('rahasia')?.checked ? [] : [a, b].filter(p => p.manual);
+    pasangPush(true); $('kirim').disabled = true; jalankan(() => rpc('pesan', { p_a: a.n.slice(0, 120), p_ax: a.x, p_ay: a.y, p_b: b.n.slice(0, 120), p_bx: b.x, p_by: b.y, p_patokan: note, p_meter: m })).then(ok => { if (ok) { pins = [null, null]; titik.forEach(p => rpc('usul_titik', { p_nama: p.nama || p.dekat, p_x: p.x, p_y: p.y }).catch(() => { })); } else if ($('kirim')) $('kirim').disabled = false; }); };
   $('hapusakun').onclick = async () => { if (await tanya('Hapus akun Anda? Foto Anda dihapus. Demi keamanan, nama, nomor, dan riwayat perjalanan tetap disimpan pengelola paling lama 2 tahun.') && await (async () => { let b = null; try { b = (await rpc('berkas_saya')).id; } catch { } await lepasPush(); const ok = await jalankan(() => rpc('hapus_akun')); if (ok && b) await sb.storage.from('berkas').remove(['foto', 'fotobaru', 'ktp', 'stnk', 'sim', 'ktm'].map(j => `${b}/${j}.jpg`)); return ok; })()) { await sb.auth.signOut({ scope: 'local' }); layarMasuk(); } };
   ['from', 'to'].forEach((id, i) => $(id).value = pins[i]?.n || ''); fld = pins[0] ? 1 : 0; harga(); lihat(true);
 }
 function pin(i, p) { pins[i] = p; $(['from', 'to'][i]).value = p ? p.n : ''; fld = i === 0 && !pins[1] ? 1 : i; harga(); lihat(true); }
 function harga() {
+  gambarTitik();
   ['from', 'to'].forEach((id, i) => $(id).parentNode.classList.toggle('on', i === fld)); const ok = jauh() && G, m = ok ? path(...pins).m : 0;
   $('fare').textContent = ok ? rp(ongkos(m)) : '–'; $('km').textContent = ok ? kmt(m) + ', bayar tunai' : 'Bayar tunai';
   $('err').textContent = !pins[0] ? 'Cari tempat jemput, atau ketuk di peta.' : !pins[1] ? 'Cari tujuan, atau ketuk di peta.' : ok ? '' : 'Jemput dan tujuan terlalu dekat.'; return ok;
@@ -202,13 +216,13 @@ function pasangCari(id, i) {
   const cari = () => { const q = e.value.toLowerCase().split(/[\s.,/]+/).filter(Boolean), semua = semuaTempat();
     L = q.length ? semua.map(p => { const n = p.n.toLowerCase(); return [q.every(w => cocokKata(n, w)) ? (p.k === FAV ? -9 : p.k === 'Tempat Umma' ? -5 : 0) + (n.startsWith(q[0]) ? 0 : 1) + (p.k === 'Jalan' ? 2 : 0) + n.length / 200 : 99, p]; }).filter(x => x[0] < 99).sort((a, b) => a[0] - b[0]).slice(0, 8).map(x => x[1])
       : [...semua.filter(p => p.k === FAV), ...semua.filter(p => p.k === 'Tempat Umma'), ...['Universitas Syiah Kuala', 'UIN Ar-Raniry', 'Masjid Raya Baiturrahman'].map(n => semua.find(p => p.n === n)).filter(Boolean)].slice(0, 12);
-    el.hidden = false; e.setAttribute('aria-expanded', true); el.innerHTML = L.map((p, j) => `<button type="button" data-j="${j}">${esc(p.n)}<br><span class="mute">${esc(p.k)}</span></button>`).join('') || '<p class="mute" style="padding:12px 12px 0">Tidak ketemu.</p>'; if (q.length) el.innerHTML += '<button type="button" data-tambah="1"><strong>Tempatnya tidak ada? Tambahkan</strong><br><span class="mute">Lalu ketuk letaknya di peta</span></button>'; };
-  const tambah = () => { namaBaru = e.value.trim().slice(0, 80); fld = i; harga(); tutup(); e.blur(); $('pmap').scrollIntoView({ block: 'center' }); kabar(`Ketuk letak ${namaBaru} di peta.`); };
+    el.hidden = false; e.setAttribute('aria-expanded', true); el.innerHTML = L.map((p, j) => `<button type="button" data-j="${j}">${esc(p.n)}<br><span class="mute">${esc(p.k)}</span></button>`).join('') || '<p class="mute" style="padding:12px 12px 0">Tidak ketemu.</p>'; if (q.length) el.innerHTML += belumAda().filter(n => q.every(w => cocokKata(n.toLowerCase(), w))).slice(0, 3).map(n => `<button type="button" data-tambah="${esc(n)}"><strong>${esc(n)}</strong><br><span class="mute">Belum ada titiknya. Tekan ini, lalu ketuk letaknya di peta</span></button>`).join('') + '<button type="button" data-tambah=" "><strong>Tempatnya tidak ada? Tambahkan</strong><br><span class="mute">Lalu ketuk letaknya di peta</span></button>'; };
+  const tambah = n => { tutup(); e.blur(); mulaiTandai((n || e.value.trim()).slice(0, 80), i); };
   // nama favorit seperti "Rumah" tidak jelas bagi pengemudi, jadi patokan terdekat ikut ditulis
   const pilih = p => { namaBaru = ''; const l = p.k === FAV && G ? label(p.x, p.y) : ''; pin(i, { n: l && l !== p.n ? `${p.n} (${l})` : p.n, x: p.x, y: p.y }); tutup(); e.blur(); };
   e.onfocus = () => { fld = i; harga(); e.select(); cari(); }; e.oninput = () => { pins[i] = null; harga(); lihat(); cari(); }; e.onblur = () => setTimeout(() => { if (!el.contains(document.activeElement)) tutup(); }, 150);
   e.onkeydown = k => { if (k.key === 'Escape') tutup(); if (k.key === 'Enter') { k.preventDefault(); if (L[0] && !el.hidden) pilih(L[0]); } if (k.key === 'ArrowDown') { k.preventDefault(); el.querySelector('button')?.focus(); } };
-  el.onmousedown = k => k.preventDefault(); el.onclick = k => { const t = k.target.closest('button'); if (t) t.dataset.tambah ? tambah() : pilih(L[+t.dataset.j]); };
+  el.onmousedown = k => k.preventDefault(); el.onclick = k => { const t = k.target.closest('button'); if (t) t.dataset.tambah ? tambah(t.dataset.tambah.trim()) : pilih(L[+t.dataset.j]); };
   el.onkeydown = k => { const d = k.key === 'ArrowDown' ? 'nextElementSibling' : k.key === 'ArrowUp' ? 'previousElementSibling' : 0; if (d) { k.preventDefault(); (document.activeElement[d] || e).focus(); } };
 }
 const petaRute = (o, id) => { const c = document.querySelector(`#${id} canvas`); if (!c || !G) return; const m = mk($(id)), a = { x: o.ax, y: o.ay }, b = { x: o.bx, y: o.by_ }, L = path(a, b).L; m.rs = [{ L }]; m.ps = AB(a, b); m.fit(L); };
@@ -412,14 +426,14 @@ function layarKelola() {
   if (layar !== 'kelola' + tab) {
     layar = 'kelola' + tab; isi.className = 'lebar';
     isi.innerHTML = `<div class="tabs">${[['pesanan', 'Pesanan'], ['rekap', 'Rekap'], ['saldo', 'Saldo'], ['akun', 'Akun'], ['atur', 'Tarif dan tempat']].map(([k, n]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${n}<span id="n${k}"></span></button>`).join('')}</div>` + {
-      pesanan: `<div id="alarm"></div><div id="ketpush"></div><div class="figs" id="figs"></div>${petaHtml('amap', 'min(400px,50vh)', 'Peta pesanan dan pengemudi')}<p class="mute" id="kunci"></p><div id="lokasi"></div><div class="dua" style="margin-top:14px"><input id="q" type="search" aria-label="Cari pesanan" placeholder="Cari nama atau tempat"><select id="flt" aria-label="Saring status"><option value="">Semua hari ini</option><option value="menunggu">Menunggu</option><option value="jalan">Sedang jalan</option><option value="selesai">Selesai</option><option value="batal">Batal</option></select></div><div id="list"></div>`,
+      pesanan: `<div id="alarm"></div><div id="kusul"></div><div id="ketpush"></div><div class="figs" id="figs"></div>${petaHtml('amap', 'min(400px,50vh)', 'Peta pesanan dan pengemudi')}<p class="mute" id="kunci"></p><div id="lokasi"></div><div class="dua" style="margin-top:14px"><input id="q" type="search" aria-label="Cari pesanan" placeholder="Cari nama atau tempat"><select id="flt" aria-label="Saring status"><option value="">Semua hari ini</option><option value="menunggu">Menunggu</option><option value="jalan">Sedang jalan</option><option value="selesai">Selesai</option><option value="batal">Batal</option></select></div><div id="list"></div>`,
       akun: `<div id="lfoto"></div><div class="dua"><input id="qa" type="search" aria-label="Cari akun" placeholder="Cari nama, nomor, atau plat"><select id="fa" aria-label="Saring akun"><option value="menunggu">Menunggu persetujuan</option><option value="aktif">Aktif</option><option value="diblokir">Diblokir</option><option value="ditolak">Ditolak</option><option value="">Semua</option></select></div><p class="mute">Hubungi nomornya lewat WhatsApp dan pastikan orangnya sebelum menyetujui.</p><div id="lakun"></div>`,
       rekap: `<div id="ltukar"></div><label style="max-width:320px">Rentang waktu<select id="rw"><option value="hari">Hari ini</option><option value="minggu">7 hari terakhir</option><option value="bulan">Bulan ini</option><option value="lalu">Bulan lalu</option></select></label><div id="lrekap"></div>`,
       saldo: `<div style="max-width:520px">${tbl('topup', 0, 'Topup saldo manual', 'go')}</div><div id="ltransfer"></div><div id="lsaldo"></div><h2>Pengaturan iuran</h2><form id="fi" style="max-width:520px"><label class="cek"><input id="i1" type="checkbox"><span>Pengemudi wajib membayar iuran. Kalau saldo kurang saat jatuh tempo, akun diblokir otomatis.</span></label><div class="dua"><label>Bintang 5 (Rp)<input id="i2" type="number" min="1000" max="1000000" step="1000" required></label><label>Bintang 4 (Rp)<input id="i5" type="number" min="1000" max="1000000" step="1000" required></label></div><div class="dua"><label>Bintang 3 (Rp)<input id="i6" type="number" min="1000" max="1000000" step="1000" required></label><label>Bintang 2 (Rp)<input id="i7" type="number" min="1000" max="1000000" step="1000" required></label></div><p class="mute">Bintang 1 diblokir 1 bulan.</p><div class="dua"><label>Dibayar setiap (hari)<input id="i3" type="number" min="1" max="90" required></label><label>Rating berlaku setelah (penilaian)<input id="i8" type="number" min="1" max="100" required></label></div><p class="mute">Sebelum jumlah penilaiannya cukup, pengemudi membayar tarif bintang 5.</p><h2 style="margin:6px 0 0">Rekening tujuan iuran</h2><p class="mute" style="margin:0">Tampil di HP pengemudi dengan tombol Salin.</p><div class="dua"><label>Bank<input id="i4b" maxlength="40"></label><label>Nomor rekening<input id="i4" inputmode="numeric" maxlength="25" pattern="[0-9 .\\-]{7,25}" placeholder="Angka saja"></label></div><label>Atas nama<input id="i4n" maxlength="80"></label><button class="go">Simpan iuran</button></form>`,
       atur: `<div class="dua3"><section><h2>Tarif</h2><form id="ft"><label>Ongkos awal (Rp)<input id="t1" type="number" min="0" step="500" required></label><label>Berlaku sampai jarak (meter)<input id="t2" type="number" min="0" step="100" required></label><label>Tambahan tiap 500 meter (Rp)<input id="t3" type="number" min="0" step="100" required></label><label class="cek"><input id="t4" type="checkbox"><span>Umma buka, penumpang bisa memesan</span></label><p class="mute" id="ct"></p><button class="go">Simpan tarif</button></form>
         <h2>Poin penumpang</h2><form id="fpn"><label class="cek"><input id="p1" type="checkbox"><span>Beri poin untuk setiap perjalanan yang selesai</span></label><label>1 poin tiap kelipatan ongkos (Rp)<input id="p2" type="number" min="1000" step="500" required></label><p class="mute">Perubahan berlaku untuk perjalanan berikutnya. Poin lama tidak berubah.</p><button class="go">Simpan poin</button></form>
         <h2>Hadiah tukar poin</h2><div id="lhadiah"></div>${tbl('tambahhadiah', 0, 'Tambah hadiah', 'alt')}</section>
-        <section><div id="lusul"></div><h2>Tempat Umma</h2><p class="mute">Ketuk peta, beri nama, lalu simpan. Tempat ini muncul paling atas saat penumpang mencari.</p><div id="lsering"></div>${petaHtml('tmap', '300px', 'Ketuk untuk menambah tempat')}<form id="fn" style="margin-top:12px"><label>Nama tempat<input id="nt" minlength="2" maxlength="80" placeholder="Misalnya: Gerbang UBBG" required></label><button class="go">Simpan tempat</button></form><div id="ltempat"></div></section></div>` }[tab];
+        <section><div id="lusul"></div><h2>Tempat Umma</h2><p class="mute">Ketuk peta, beri nama, lalu simpan. Tempat ini muncul paling atas saat penumpang mencari.</p>${petaHtml('tmap', '300px', 'Ketuk untuk menambah tempat')}<form id="fn" style="margin-top:12px"><label>Nama tempat<input id="nt" minlength="2" maxlength="80" placeholder="Misalnya: Gerbang UBBG" required></label><button class="go">Simpan tempat</button></form><div id="ltempat"></div></section></div>` }[tab];
     if (tab === 'pesanan') { am = mk($('amap')); am.fit([[900, 3700], [7700, 1300]]); $('q').oninput = $('flt').onchange = daftarPesanan; }
     if (tab === 'saldo') { const s = D.setelan; $('i1').checked = s.iuran_aktif; $('i2').value = s.iuran; $('i3').value = s.iuran_hari; { const k = rekening(s.iuran_info); $('i4b').value = k?.bank || 'BSI'; $('i4').value = k?.no || ''; $('i4n').value = k?.nama || 'Umma Muda Indonesia'; } $('i5').value = s.iuran4; $('i6').value = s.iuran3; $('i7').value = s.iuran2; $('i8').value = s.nilai_min; $('fi').onsubmit = e => { e.preventDefault(); const a = { p_aktif: $('i1').checked, p_iuran: +$('i2').value, p_hari: +$('i3').value, p_info: $('i4').value.trim() ? `${$('i4b').value.trim()} ${$('i4').value.replace(/\D/g, '')} a.n. ${$('i4n').value.trim()}` : '' }, b = { p_4: +$('i5').value, p_3: +$('i6').value, p_2: +$('i7').value, p_min: +$('i8').value }; jalankan(async () => { await rpc('atur_bintang', b); await rpc('atur_iuran', a); }).then(ok => ok && kabar('Pengaturan iuran tersimpan.')); }; }
     if (tab === 'rekap') $('rw').onchange = muatRekap;
@@ -445,7 +459,7 @@ function layarKelola() {
   if (tab === 'akun') muatAkun();
   if (tab === 'rekap') muatRekap();
   if (tab === 'saldo') muatSaldoSemua();
-  if (tab === 'atur') { $('ltempat').innerHTML = D.tempat.map(t => `<div class="row" style="border-bottom:1px solid var(--line);padding:6px 0"><span>${esc(t.n)}</span>${tbl('hapustempat', t.id, 'Hapus', 'alt')}</div>`).join(''); gambarSering(); gambarTempat(); }
+  if (tab === 'atur') { $('ltempat').innerHTML = D.tempat.map(t => `<div class="row" style="border-bottom:1px solid var(--line);padding:6px 0"><span>${esc(t.n)}</span>${tbl('hapustempat', t.id, 'Hapus', 'alt')}</div>`).join(''); gambarTempat(); }
 }
 let sopir = [], lokasiAkhir = 0; const LAMA = 180000, keTitik = L => L.map(([a, b]) => { const p = keXY(a, b); return [p.x, p.y]; });
 function gambarPeta() {
@@ -465,15 +479,14 @@ async function lihatRute(id) {
   d.innerHTML = `<h2>${esc(o.pengemudi || 'Tanpa pengemudi')}, ${jam(o.dibuat)}</h2><p>${esc(o.a_nama)} ke ${esc(o.b_nama)}</p>${petaHtml('jmap', '46vh', 'Rute perjalanan')}<p class="mute">Merah: rute rencana. ${J.length > 1 ? 'Hijau: jalan yang dilalui pengemudi.' : 'Jejak pengemudi tidak tercatat, biasanya karena Umma tidak terbuka di HP-nya atau GPS mati.'}</p><button class="go">Tutup</button>`;
   d.querySelector('.go').onclick = () => d.close(); d.showModal(); const m = mk($('jmap')); m.rs = [{ L: R }, ...(J.length > 1 ? [{ L: J, c: '#1d6b57' }] : [])]; m.ps = AB(a, b); m.fit([...R, ...J]);
 }
-// tempat yang sering disebut di pesanan grup KIMI dan UMMA (10-29 Des 2026) dan belum ada di peta
-const SERING = ['Gampong Limpok', 'Kampus UBBG', 'Lorong KRH', 'FISIP USK', 'FTK Tarbiyah UIN, Gedung B', 'Pasar Rukoh', 'Simpang Rukoh', 'Ibnu Sina', 'Ruko BBG', 'Asrama IDB 2 UIN', 'Masjid Fathun Qarib UIN', 'Penginapan Aliya', 'Fakultas Psikologi UIN', 'Gedung Teater UIN', 'Hijrah Printing', 'Warung Print', 'Lorong Bakti', 'Lorong Ayahanda', 'Lorong Banna', 'Lorong BISPA, Baet', 'Lorong T. Daud Silang, Rukoh', 'Barabung', 'Simpang Tungkop', 'Tibang', 'Meunasah Papeun', 'Meunasah Manyang', 'Lhong Raya', 'Kantin Fakultas Teknik USK', 'Pojok Rumah', 'JF Kupie', 'Mixue Darussalam', 'Kebab Jaya Rasa', 'Zikra', 'Fantasi'];
-function gambarSering() { const e = $('lsering'); if (!e) return; const ada = new Set(D.tempat.map(t => t.n.toLowerCase())), L = SERING.filter(n => !ada.has(n.toLowerCase())); const buka = e.querySelector('details')?.open ?? true;
-  e.innerHTML = L.length ? `<details ${buka ? 'open' : ''}><summary>Sering dipesan, belum ada di peta (${L.length})</summary><p class="mute">Tekan namanya, ketuk letaknya di peta, lalu tekan Simpan tempat.</p><div class="keping">${L.map(n => `<button type="button" class="alt" data-sering="${esc(n)}">${esc(n)}</button>`).join('')}</div></details>` : '';
-  e.onclick = v => { const b = v.target.closest('[data-sering]'); if (!b) return; $('nt').value = b.dataset.sering; $('tmap').scrollIntoView({ block: 'center' }); kabar(`Ketuk letak ${b.dataset.sering} di peta, lalu tekan Simpan tempat.`); }; }
 let daftarUsulan = [];
+// penumpang lain yang mengetuk titik berdekatan memperkuat bahwa letaknya benar
+function sepakat(t) { const L = daftarUsulan.filter(x => x.id !== t.id && x.oleh !== t.oleh && Math.hypot(x.x - t.x, x.y - t.y) <= 60), n = new Set(L.map(x => x.oleh)).size, nama = [...new Set(L.map(x => x.n))].filter(x => x !== t.n).slice(0, 3);
+  return n ? `<strong>${n} penumpang lain memakai titik yang sama.${nama.length ? ' Disebut juga: ' + esc(nama.join(', ')) + '.' : ''}</strong>` : '<span class="mute">Baru dipakai 1 penumpang.</span>'; }
 async function cekUsulan() {
-  try { daftarUsulan = await rpc('daftar_usulan'); } catch { return; } if ($('natur')) $('natur').textContent = daftarUsulan.length ? ` (${daftarUsulan.length})` : ''; const e = $('lusul'); if (!e || e.contains(document.activeElement)) return;
-  e.innerHTML = daftarUsulan.length ? `<h2>Usulan tempat dari penumpang</h2><p class="mute">Periksa letaknya di peta. Perbaiki namanya kalau perlu, dan tolak alamat rumah atau kos pribadi.</p>${daftarUsulan.map(t => `<div class="job on"><label>Nama tempat<input id="u${t.id}" maxlength="80" value="${esc(t.n)}"></label><span class="mute">Diusulkan ${esc(t.oleh)}${G ? '. Di peta sekarang: ' + esc(label(t.x, t.y)) : ''}</span>${tbl('lihatusul', t.id, 'Lihat di peta', 'alt')}<div class="dua">${tbl('usultidak', t.id, 'Tolak', 'alt')}${tbl('usulya', t.id, 'Terima', 'go')}</div></div>`).join('')}` : ''; gambarTempat();
+  try { daftarUsulan = await rpc('daftar_usulan'); } catch { return; } if ($('natur')) $('natur').textContent = daftarUsulan.length ? ` (${daftarUsulan.length})` : ''; { const k = $('kusul'); if (k) k.innerHTML = daftarUsulan.length ? `<div class="job on"><div class="row"><strong>${daftarUsulan.length} titik baru dari penumpang perlu diperiksa</strong><button type="button" class="go" style="width:auto" data-ketempat="1">Periksa</button></div></div>` : ''; if (k) k.onclick = v => { if (v.target.closest('[data-ketempat]')) document.querySelector('[data-tab=atur]').click(); }; }
+  const e = $('lusul'); if (!e || e.contains(document.activeElement)) return;
+  e.innerHTML = daftarUsulan.length ? `<h2>Titik baru dari penumpang</h2><p class="mute">Titik ini diketuk penumpang saat memesan. Buka Google Maps untuk mencocokkan nama dan letaknya, perbaiki namanya kalau perlu, lalu Terima. Tolak rumah dan kos pribadi.</p>${daftarUsulan.map(t => `<div class="job on"><label>Nama tempat<input id="u${t.id}" maxlength="80" value="${esc(t.n)}"></label><span class="mute">Dari ${esc(t.oleh)}${G ? '. Di peta sekarang: ' + esc(label(t.x, t.y)) : ''}</span>${sepakat(t)}<div class="dua">${tbl('lihatusul', t.id, 'Peta Umma', 'alt')}<a class="alt" href="https://www.google.com/maps/search/?api=1&query=${keLatLon(t.x, t.y)}" target="_blank" rel="noopener">Google Maps</a></div><div class="dua">${tbl('usultidak', t.id, 'Tolak', 'alt')}${tbl('usulya', t.id, 'Terima', 'go')}</div></div>`).join('')}` : ''; gambarTempat();
 }
 function gambarTempat() { if (!tm) return; tm.ps = [...daftarUsulan.map(t => ({ x: t.x, y: t.y, t: '?', c: '#f2b705', i: '#2a0f1d' })), ...D.tempat.map(t => ({ x: t.x, y: t.y, t: t.n[0].toUpperCase(), c: '#a3195b' })), ...(tm.titik ? [{ ...tm.titik, t: '+', c: '#1d6b57' }] : [])]; tm.draw(); }
 function daftarPesanan() {
@@ -635,7 +648,7 @@ const AKSI = {
   buangtempat: async id => await tanya('Hapus tempat ini dari favorit Anda?') && jalankan(() => rpc('buang_tempat', { p_id: +id })).then(ok => ok && muatFavorit()),
   lihatusul: id => { const t = daftarUsulan.find(x => x.id === +id); if (!t || !tm) return; tm.v = { x: t.x, y: t.y, k: .45 }; tm.draw(); $('tmap').scrollIntoView({ block: 'center' }); },
   usulya: id => { document.activeElement?.blur?.(); return jalankan(() => rpc('putus_usulan', { p_id: +id, p_terima: true, p_nama: $('u' + id).value })).then(ok => ok && kabar('Tempat masuk peta Umma.')); },
-  usultidak: async id => await tanya('Tolak usulan ini? Tempatnya tetap tersimpan untuk penumpang itu sendiri.') && jalankan(() => rpc('putus_usulan', { p_id: +id, p_terima: false, p_nama: '' })),
+  usultidak: async id => await tanya('Tolak usulan ini? Titik ini tidak akan masuk peta.') && jalankan(() => rpc('putus_usulan', { p_id: +id, p_terima: false, p_nama: '' })),
   hapustempat: async id => await tanya('Hapus tempat ini?') && jalankan(() => rpc('hapus_tempat', { p_id: +id })),
 };
 isi.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; return gambar(); } const b = e.target.closest('[data-aksi]'); if (b) AKSI[b.dataset.aksi](b.dataset.id); });
