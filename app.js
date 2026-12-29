@@ -3,6 +3,12 @@
 // jangan tampil di dalam bingkai situs lain
 if (window.top !== window.self) { document.body.textContent = ""; throw new Error("Umma tidak bisa dibuka di dalam situs lain."); }
 const $ = i => document.getElementById(i), isi = $('isi');
+// ikon layar depan: penumpang ungu dengan U putih, pengemudi putih dengan U ungu. Ikut manifest yang aktif saat halaman dibuka.
+let peranIkon = ''; try { peranIkon = localStorage.getItem('peran') || ''; } catch { } if (location.search === '?pengemudi') peranIkon = 'pengemudi';
+const ikonSopir = () => peranIkon === 'pengemudi', berkasIkon = n => `aset/ikon-${ikonSopir() ? 'pengemudi-' : ''}${n}.png`;
+function pakaiIkon() { const m = ikonSopir() ? 'manifest-pengemudi.webmanifest' : 'manifest.webmanifest', l = document.querySelector('link[rel=manifest]'); if (l.getAttribute('href') !== m) l.setAttribute('href', m); document.querySelectorAll('link[rel=icon],link[rel=apple-touch-icon]').forEach(x => x.setAttribute('href', berkasIkon(192))); }
+pakaiIkon(); const ikonAwal = ikonSopir();
+function aturPeranIkon(q) { if (q !== 'penumpang' && q !== 'pengemudi' || q === peranIkon) return; peranIkon = q; try { localStorage.setItem('peran', q); } catch { } if (location.search === '?pengemudi' && q !== 'pengemudi') history.replaceState(null, '', './' + location.hash); pakaiIkon(); }
 // semua teks dari pengguna lain wajib lewat esc() sebelum masuk ke halaman
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const rp = n => 'Rp' + Number(n).toLocaleString('id-ID');
@@ -674,6 +680,7 @@ $('keluar').onclick = async () => { if (!await tanya('Keluar dari Umma?')) retur
 function gambar() {
   const p = D.profil; $('keluar').hidden = false; if (!(p?.peran === 'penumpang' && $('siapa').textContent.startsWith(p.nama + ', '))) $('siapa').textContent = p?.nama || '';
   if (!p) { if (layar !== 'lengkapi') layarLengkapi(); return; }
+  aturPeranIkon(p.peran);
   if (p.status !== 'aktif') return layarTunggu(p);
   pantau(); jagaLayar(); jagaLokasi(); if (p.peran !== 'pengelola') cekSiaran();
   if (p.peran === 'pengemudi') return layarPengemudi();
@@ -705,11 +712,15 @@ let tawaran = null; addEventListener('beforeinstallprompt', e => { e.preventDefa
 const dalamAplikasi = /FBAN|FBAV|Instagram|TikTok|musical_ly|Line\/|; wv\)/i.test(navigator.userAgent), android = /Android/i.test(navigator.userAgent);
 function tawarPasang() {
   const e = $('pasang'), c = ingat.baca('pasang'); if (dariIkon || !(iPhone || android) || !e.hidden || (!tawaran && (c === 'sudah')) || (+c && Date.now() - c < 3 * 864e5) || layar === 'daftar' || layar === 'lengkapi' || panggilan || document.querySelector('dialog[open]')) return;
-  const isiPasang = dalamAplikasi ? (android ? `<p>Halaman ini terbuka di dalam aplikasi lain. Buka di Chrome dulu supaya ikonnya bisa dipasang.</p><a class="go" href="intent://${location.host}/#Intent;scheme=https;package=com.android.chrome;end">Buka di Chrome</a>` : '<p>Halaman ini terbuka di dalam aplikasi lain. Tekan tombol menu, lalu pilih <strong>Buka di Safari</strong> dulu.</p>')
+  // ikon mengikuti manifest saat halaman dibuka, jadi halaman dibuka ulang sekali kalau perannya baru diketahui
+  if (!dalamAplikasi && peranIkon && ikonSopir() !== ikonAwal) { let sudah = null; try { sudah = sessionStorage.getItem('ikonUlang'); sessionStorage.setItem('ikonUlang', '1'); } catch { sudah = '1'; } if (!sudah && !sibuk) return location.replace(ikonSopir() ? './?pengemudi' : './'); }
+  const tanyaPeran = !dalamAplikasi && !peranIkon && D?.profil?.peran !== 'pengelola';
+  const isiPasang = tanyaPeran ? '<p>Anda memakai Umma sebagai apa?</p><div class="dua"><button type="button" class="go" data-ikon="penumpang">Penumpang</button><button type="button" class="go" data-ikon="pengemudi">Pengemudi</button></div>' : dalamAplikasi ? (android ? `<p>Halaman ini terbuka di dalam aplikasi lain. Buka di Chrome dulu supaya ikonnya bisa dipasang.</p><a class="go" href="intent://${location.host}/#Intent;scheme=https;package=com.android.chrome;end">Buka di Chrome</a>` : '<p>Halaman ini terbuka di dalam aplikasi lain. Tekan tombol menu, lalu pilih <strong>Buka di Safari</strong> dulu.</p>')
     : tawaran ? '<p>Umma jadi bisa dibuka dari ikon, seperti aplikasi biasa. Gratis dan hampir tidak memakan memori.</p><button type="button" class="go" id="ps1">Pasang di layar depan</button>'
       : iPhone ? '<ol><li>Tekan tombol <strong>Bagikan</strong> (kotak dengan panah ke atas).</li><li>Pilih <strong>Tambahkan ke Layar Utama</strong>.</li><li>Tekan <strong>Tambah</strong>, lalu buka Umma dari ikonnya dan masuk di sana.</li></ol>'
         : '<ol><li>Tekan menu <strong>⋮</strong> di pojok kanan atas.</li><li>Pilih <strong>Tambahkan ke layar utama</strong> atau <strong>Instal aplikasi</strong>.</li></ol>';
-  e.innerHTML = `<div><img src="aset/ikon-192.png" alt=""><strong>Pasang Umma di layar depan HP</strong></div>${isiPasang}<button type="button" class="alt" id="ps2">Nanti saja</button>`; e.hidden = false;
+  e.innerHTML = `<div><img src="${berkasIkon(192)}" alt=""><strong>Pasang Umma di layar depan HP</strong></div>${isiPasang}<button type="button" class="alt" id="ps2">Nanti saja</button>`; e.hidden = false;
+  e.querySelectorAll('[data-ikon]').forEach(b => b.onclick = () => { aturPeranIkon(b.dataset.ikon); e.hidden = true; tawarPasang(); });
   $('ps2').onclick = () => { ingat.tulis('pasang', Date.now()); e.hidden = true; };
   if ($('ps1')) $('ps1').onclick = async () => { const t = tawaran; tawaran = null; e.hidden = true; try { await t.prompt(); const h = await t.userChoice; ingat.tulis('pasang', h.outcome === 'accepted' ? 'sudah' : Date.now()); } catch { } };
 }
