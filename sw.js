@@ -1,5 +1,5 @@
 // Menyimpan tampilan supaya cepat dibuka. Data pesanan tidak pernah disimpan di sini.
-const V='umma-13',F=['./','index.html','gaya.css','app.js','peta.js','konfig.js','aset/supabase.js','aset/peta.json','aset/pjs-400.woff2','aset/pjs-600.woff2','aset/pjs-800.woff2','aset/ikon-192.png'];
+const V='umma-14',F=['./','index.html','gaya.css','app.js','peta.js','konfig.js','aset/supabase.js','aset/peta.json','aset/pjs-400.woff2','aset/pjs-600.woff2','aset/pjs-800.woff2','aset/ikon-192.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
