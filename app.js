@@ -368,7 +368,7 @@ const b64u = b => b ? btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\
 async function lepasPush() { try { const l = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription(); if (l) { await rpc('push_lepas', { p_endpoint: l.endpoint }); await l.unsubscribe(); } } catch { } push = ''; }
 const ketPush = kalau => ({ aktif: `<p>${kalau}</p>`, belum: `<p class="late">Notifikasi belum menyala.</p>${tbl('push', 0, 'Nyalakan notifikasi', 'go')}`, gagal: `<p class="late">Notifikasi gagal dinyalakan.</p>${tbl('push', 0, 'Coba lagi', 'go')}`,
   ditolak: '<p class="late">Notifikasi diblokir di HP ini. Buka setelan Chrome, pilih Setelan situs, Notifikasi, lalu izinkan app.ummamuda.my.id.</p>', ikon: '<p class="late">Di iPhone, tekan tombol Bagikan, pilih Tambahkan ke Layar Utama, lalu buka Umma dari ikon itu.</p>', tidak: '<p class="late">Peramban ini tidak mendukung notifikasi. Buka Umma lewat Chrome dan biarkan tetap terbuka.</p>' }[push] || '');
-navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'segarkan' && D) segarkan(); });
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'segarkan' && D) { siaranAkhir = 0; segarkan(); } });
 // layar HP dijaga tetap menyala selama siap menerima pesanan atau sedang dalam perjalanan
 let kunciLayar = null;
 async function jagaLayar() { const perlu = !!D && D.profil?.status === 'aktif' && (D.profil.siap || !!D.aktif) && !document.hidden; try { if (perlu && !kunciLayar) { kunciLayar = 'minta'; kunciLayar = await navigator.wakeLock?.request('screen') ?? null; kunciLayar?.addEventListener('release', () => { kunciLayar = null; }); } else if (!perlu && kunciLayar?.release) { await kunciLayar.release(); kunciLayar = null; } } catch { kunciLayar = null; } }
@@ -425,7 +425,8 @@ let daftarAkun = [];
 function layarKelola() {
   if (layar !== 'kelola' + tab) {
     layar = 'kelola' + tab; isi.className = 'lebar';
-    isi.innerHTML = `<div class="tabs">${[['pesanan', 'Pesanan'], ['rekap', 'Rekap'], ['saldo', 'Saldo'], ['akun', 'Akun'], ['atur', 'Tarif dan tempat']].map(([k, n]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${n}<span id="n${k}"></span></button>`).join('')}</div>` + {
+    isi.innerHTML = `<div class="tabs">${[['pesanan', 'Pesanan'], ['rekap', 'Rekap'], ['saldo', 'Saldo'], ['akun', 'Akun'], ['siaran', 'Siaran'], ['atur', 'Tarif dan tempat']].map(([k, n]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${n}<span id="n${k}"></span></button>`).join('')}</div>` + {
+      siaran: `<h2>Kirim siaran</h2><form id="fsi" style="max-width:520px"><label>Untuk<select id="si1"><option value="semua">Semua penumpang dan pengemudi</option><option value="penumpang">Penumpang saja</option><option value="pengemudi">Pengemudi saja</option></select></label><label>Judul<input id="si2" minlength="3" maxlength="60" placeholder="Misalnya: Promo awal tahun" required></label><label>Isi<textarea id="si3" minlength="3" maxlength="300" rows="4" placeholder="Pengumuman atau promo singkat" required></textarea><span class="mute" id="si5">0 dari 300 huruf</span></label><label>Tampil selama<select id="si4"><option value="1">1 hari</option><option value="3" selected>3 hari</option><option value="7">7 hari</option><option value="14">14 hari</option></select></label><p class="mute">Muncul di bagian atas aplikasi dan sebagai notifikasi di HP yang notifikasinya menyala.</p><button class="go">Kirim siaran</button></form><div id="lsiaran"></div>`,
       pesanan: `<div id="alarm"></div><div id="kusul"></div><div id="ketpush"></div><div class="figs" id="figs"></div>${petaHtml('amap', 'min(400px,50vh)', 'Peta pesanan dan pengemudi')}<p class="mute" id="kunci"></p><div id="lokasi"></div><div class="dua" style="margin-top:14px"><input id="q" type="search" aria-label="Cari pesanan" placeholder="Cari nama atau tempat"><select id="flt" aria-label="Saring status"><option value="">Semua hari ini</option><option value="menunggu">Menunggu</option><option value="jalan">Sedang jalan</option><option value="selesai">Selesai</option><option value="batal">Batal</option></select></div><div id="list"></div>`,
       akun: `<div id="lfoto"></div><div class="dua"><input id="qa" type="search" aria-label="Cari akun" placeholder="Cari nama, nomor, atau plat"><select id="fa" aria-label="Saring akun"><option value="menunggu">Menunggu persetujuan</option><option value="aktif">Aktif</option><option value="diblokir">Diblokir</option><option value="ditolak">Ditolak</option><option value="">Semua</option></select></div><p class="mute">Hubungi nomornya lewat WhatsApp dan pastikan orangnya sebelum menyetujui.</p><div id="lakun"></div>`,
       rekap: `<div id="ltukar"></div><label style="max-width:320px">Rentang waktu<select id="rw"><option value="hari">Hari ini</option><option value="minggu">7 hari terakhir</option><option value="bulan">Bulan ini</option><option value="lalu">Bulan lalu</option></select></label><div id="lrekap"></div>`,
@@ -437,6 +438,10 @@ function layarKelola() {
     if (tab === 'pesanan') { am = mk($('amap')); am.fit([[900, 3700], [7700, 1300]]); $('q').oninput = $('flt').onchange = daftarPesanan; }
     if (tab === 'saldo') { const s = D.setelan; $('i1').checked = s.iuran_aktif; $('i2').value = s.iuran; $('i3').value = s.iuran_hari; { const k = rekening(s.iuran_info); $('i4b').value = k?.bank || 'BSI'; $('i4').value = k?.no || ''; $('i4n').value = k?.nama || 'Umma Muda Indonesia'; } $('i5').value = s.iuran4; $('i6').value = s.iuran3; $('i7').value = s.iuran2; $('i8').value = s.nilai_min; $('fi').onsubmit = e => { e.preventDefault(); const a = { p_aktif: $('i1').checked, p_iuran: +$('i2').value, p_hari: +$('i3').value, p_info: $('i4').value.trim() ? `${$('i4b').value.trim()} ${$('i4').value.replace(/\D/g, '')} a.n. ${$('i4n').value.trim()}` : '' }, b = { p_4: +$('i5').value, p_3: +$('i6').value, p_2: +$('i7').value, p_min: +$('i8').value }; jalankan(async () => { await rpc('atur_bintang', b); await rpc('atur_iuran', a); }).then(ok => ok && kabar('Pengaturan iuran tersimpan.')); }; }
     if (tab === 'rekap') $('rw').onchange = muatRekap;
+    if (tab === 'siaran') { let kunci = crypto.randomUUID(); $('si3').oninput = () => { $('si5').textContent = `${$('si3').value.length} dari 300 huruf`; };
+      $('fsi').onsubmit = async e => { e.preventDefault(); const a = { p_sasaran: $('si1').value, p_judul: $('si2').value, p_isi: $('si3').value, p_hari: +$('si4').value, p_kunci: kunci }, n = jumlahSiaran ? (a.p_sasaran === 'pengemudi' ? 0 : jumlahSiaran.penumpang) + (a.p_sasaran === 'penumpang' ? 0 : jumlahSiaran.pengemudi) : null;
+        if (!await tanya(`Kirim "${a.p_judul.trim()}" ke ${SASARAN[a.p_sasaran].toLowerCase()}${n === null ? '' : ` (${n} akun)`}?`)) return;
+        if (await jalankan(() => rpc('kirim_siaran', a))) { kunci = crypto.randomUUID(); $('fsi').reset(); $('si5').textContent = '0 dari 300 huruf'; kabar('Siaran terkirim.'); muatSiaran(); } }; }
     if (tab === 'akun') { let t; $('qa').oninput = () => { clearTimeout(t); t = setTimeout(muatAkun, 300); }; $('fa').onchange = muatAkun; }
     if (tab === 'atur') {
       const s = D.setelan; $('t1').value = s.dasar; $('t2').value = s.dasar_meter; $('t3').value = s.tambah; $('t4').checked = s.buka;
@@ -458,6 +463,7 @@ function layarKelola() {
   }
   if (tab === 'akun') muatAkun();
   if (tab === 'rekap') muatRekap();
+  if (tab === 'siaran') muatSiaran();
   if (tab === 'saldo') muatSaldoSemua();
   if (tab === 'atur') { $('ltempat').innerHTML = D.tempat.map(t => `<div class="row" style="border-bottom:1px solid var(--line);padding:6px 0"><span>${esc(t.n)}</span>${tbl('hapustempat', t.id, 'Hapus', 'alt')}</div>`).join(''); gambarTempat(); }
 }
@@ -479,6 +485,14 @@ async function lihatRute(id) {
   d.innerHTML = `<h2>${esc(o.pengemudi || 'Tanpa pengemudi')}, ${jam(o.dibuat)}</h2><p>${esc(o.a_nama)} ke ${esc(o.b_nama)}</p>${petaHtml('jmap', '46vh', 'Rute perjalanan')}<p class="mute">Merah: rute rencana. ${J.length > 1 ? 'Hijau: jalan yang dilalui pengemudi.' : 'Jejak pengemudi tidak tercatat, biasanya karena Umma tidak terbuka di HP-nya atau GPS mati.'}</p><button class="go">Tutup</button>`;
   d.querySelector('.go').onclick = () => d.close(); d.showModal(); const m = mk($('jmap')); m.rs = [{ L: R }, ...(J.length > 1 ? [{ L: J, c: '#1d6b57' }] : [])]; m.ps = AB(a, b); m.fit([...R, ...J]);
 }
+// siaran: pengumuman singkat dari pengelola
+const SASARAN = { semua: 'Semua', penumpang: 'Penumpang', pengemudi: 'Pengemudi' }; let jumlahSiaran = null;
+async function muatSiaran() { let r; try { r = await rpc('daftar_siaran'); } catch (e) { return kabar(e.message); } jumlahSiaran = r; const e = $('lsiaran'); if (!e) return;
+  e.innerHTML = `<h2>Siaran terakhir</h2>${r.siaran.map(x => `<div class="job ${x.tayang ? 'on' : ''}"><div class="row"><strong>${esc(x.judul)}</strong><span class="tag">${SASARAN[x.sasaran]}</span></div><p style="margin:0;white-space:pre-line">${esc(x.isi)}</p><span class="mute">Dikirim ${tgl(x.dibuat)} ${jam(x.dibuat)}. ${x.tayang ? `Tampil sampai ${tgl(x.sampai)} ${jam(x.sampai)}` : 'Sudah tidak tampil'}</span>${x.tayang ? tbl('hentikansiaran', x.id, 'Hentikan', 'alt') : ''}</div>`).join('') || '<p class="mute">Belum ada siaran.</p>'}`; }
+const ingat = { baca: k => { try { return localStorage.getItem(k); } catch { return null; } }, tulis: (k, v) => { try { localStorage.setItem(k, v); } catch { } } }, ditutup = new Set((ingat.baca('siaranTutup') || '').split(',').filter(Boolean)); let siaranKu = [], siaranAkhir = 0;
+async function cekSiaran() { if (Date.now() - siaranAkhir < 45000) return gambarSiaran(); siaranAkhir = Date.now(); try { siaranKu = await rpc('siaran_saya') || []; } catch { return; } gambarSiaran(); }
+function gambarSiaran() { const e = $('siaran'), L = D?.profil && D.profil.peran !== 'pengelola' ? siaranKu.filter(x => !ditutup.has(String(x.id))).slice(0, 3) : []; e.hidden = !L.length; const h = L.map(x => `<div><strong>${esc(x.judul)}</strong><p>${esc(x.isi)}</p><button type="button" class="alt" data-tutupsiaran="${x.id}">Tutup</button></div>`).join(''); if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }
+$('siaran').onclick = e => { const b = e.target.closest('[data-tutupsiaran]'); if (!b) return; ditutup.add(b.dataset.tutupsiaran); ingat.tulis('siaranTutup', [...ditutup].slice(-50).join()); gambarSiaran(); };
 let daftarUsulan = [];
 // penumpang lain yang mengetuk titik berdekatan memperkuat bahwa letaknya benar
 function sepakat(t) { const L = daftarUsulan.filter(x => x.id !== t.id && x.oleh !== t.oleh && Math.hypot(x.x - t.x, x.y - t.y) <= 60), n = new Set(L.map(x => x.oleh)).size, nama = [...new Set(L.map(x => x.n))].filter(x => x !== t.n).slice(0, 3);
@@ -649,18 +663,19 @@ const AKSI = {
   lihatusul: id => { const t = daftarUsulan.find(x => x.id === +id); if (!t || !tm) return; tm.v = { x: t.x, y: t.y, k: .45 }; tm.draw(); $('tmap').scrollIntoView({ block: 'center' }); },
   usulya: id => { document.activeElement?.blur?.(); return jalankan(() => rpc('putus_usulan', { p_id: +id, p_terima: true, p_nama: $('u' + id).value })).then(ok => ok && kabar('Tempat masuk peta Umma.')); },
   usultidak: async id => await tanya('Tolak usulan ini? Titik ini tidak akan masuk peta.') && jalankan(() => rpc('putus_usulan', { p_id: +id, p_terima: false, p_nama: '' })),
+  hentikansiaran: async id => await tanya('Hentikan siaran ini? Siaran hilang dari semua HP.') && jalankan(() => rpc('hentikan_siaran', { p_id: +id })).then(ok => ok && muatSiaran()),
   hapustempat: async id => await tanya('Hapus tempat ini?') && jalankan(() => rpc('hapus_tempat', { p_id: +id })),
 };
 isi.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; return gambar(); } const b = e.target.closest('[data-aksi]'); if (b) AKSI[b.dataset.aksi](b.dataset.id); });
 isi.addEventListener('change', e => { const id = e.target.dataset.tunjuk, v = e.target.value; if (id && v) { e.target.blur(); jalankan(() => rpc('kelola', { p_id: +id, p_aksi: 'tunjuk', p_pengemudi: v })); } });
-$('keluar').onclick = async () => { if (!await tanya('Keluar dari Umma?')) return; if (D?.profil?.siap) try { await rpc('atur_siap', { p_siap: false }); } catch { } await lepasPush(); await sb.auth.signOut({ scope: 'local' }); D = null; saldoKu = null; kenal = null; dulu = undefined; tutupPanggilan(); jagaLayar(); jagaLokasi(); pins = [null, null]; layarMasuk(); };
+$('keluar').onclick = async () => { if (!await tanya('Keluar dari Umma?')) return; if (D?.profil?.siap) try { await rpc('atur_siap', { p_siap: false }); } catch { } await lepasPush(); await sb.auth.signOut({ scope: 'local' }); D = null; siaranKu = []; siaranAkhir = 0; gambarSiaran(); saldoKu = null; kenal = null; dulu = undefined; tutupPanggilan(); jagaLayar(); jagaLokasi(); pins = [null, null]; layarMasuk(); };
 
 /* ---------- menggambar dan menyegarkan ---------- */
 function gambar() {
   const p = D.profil; $('keluar').hidden = false; if (!(p?.peran === 'penumpang' && $('siapa').textContent.startsWith(p.nama + ', '))) $('siapa').textContent = p?.nama || '';
   if (!p) { if (layar !== 'lengkapi') layarLengkapi(); return; }
   if (p.status !== 'aktif') return layarTunggu(p);
-  pantau(); jagaLayar(); jagaLokasi();
+  pantau(); jagaLayar(); jagaLokasi(); if (p.peran !== 'pengelola') cekSiaran();
   if (p.peran === 'pengemudi') return layarPengemudi();
   if (p.peran === 'pengelola') return layarKelola();
   if (D.aktif) return layarJalan(D.aktif);
@@ -683,6 +698,22 @@ let terakhir = 0;
 setInterval(async () => { if (!D || layar === 'masuk' || layar === 'daftar' || (document.hidden && !D.profil?.siap && !D.aktif)) return; if (Date.now() - terakhir < (tersambung ? 120000 : 20000)) return; terakhir = Date.now(); segarkan(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && D && layar !== 'masuk') segarkan(); });
 addEventListener('online', () => D && segarkan());
+
+/* ---------- ikon di layar depan ---------- */
+// peramban hanya mengizinkan pemasangan setelah orangnya menekan tombol, jadi ditawarkan saat pertama dibuka
+let tawaran = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); tawaran = e; tawarPasang(); }); addEventListener('appinstalled', () => { ingat.tulis('pasang', 'sudah'); $('pasang').hidden = true; kabar('Ikon Umma sudah ada di layar depan HP.'); });
+const dalamAplikasi = /FBAN|FBAV|Instagram|TikTok|musical_ly|Line\/|; wv\)/i.test(navigator.userAgent), android = /Android/i.test(navigator.userAgent);
+function tawarPasang() {
+  const e = $('pasang'), c = ingat.baca('pasang'); if (dariIkon || !(iPhone || android) || !e.hidden || (!tawaran && (c === 'sudah')) || (+c && Date.now() - c < 3 * 864e5) || layar === 'daftar' || layar === 'lengkapi' || panggilan || document.querySelector('dialog[open]')) return;
+  const isiPasang = dalamAplikasi ? (android ? `<p>Halaman ini terbuka di dalam aplikasi lain. Buka di Chrome dulu supaya ikonnya bisa dipasang.</p><a class="go" href="intent://${location.host}/#Intent;scheme=https;package=com.android.chrome;end">Buka di Chrome</a>` : '<p>Halaman ini terbuka di dalam aplikasi lain. Tekan tombol menu, lalu pilih <strong>Buka di Safari</strong> dulu.</p>')
+    : tawaran ? '<p>Umma jadi bisa dibuka dari ikon, seperti aplikasi biasa. Gratis dan hampir tidak memakan memori.</p><button type="button" class="go" id="ps1">Pasang di layar depan</button>'
+      : iPhone ? '<ol><li>Tekan tombol <strong>Bagikan</strong> (kotak dengan panah ke atas).</li><li>Pilih <strong>Tambahkan ke Layar Utama</strong>.</li><li>Tekan <strong>Tambah</strong>, lalu buka Umma dari ikonnya dan masuk di sana.</li></ol>'
+        : '<ol><li>Tekan menu <strong>⋮</strong> di pojok kanan atas.</li><li>Pilih <strong>Tambahkan ke layar utama</strong> atau <strong>Instal aplikasi</strong>.</li></ol>';
+  e.innerHTML = `<div><img src="aset/ikon-192.png" alt=""><strong>Pasang Umma di layar depan HP</strong></div>${isiPasang}<button type="button" class="alt" id="ps2">Nanti saja</button>`; e.hidden = false;
+  $('ps2').onclick = () => { ingat.tulis('pasang', Date.now()); e.hidden = true; };
+  if ($('ps1')) $('ps1').onclick = async () => { const t = tawaran; tawaran = null; e.hidden = true; try { await t.prompt(); const h = await t.userChoice; ingat.tulis('pasang', h.outcome === 'accepted' ? 'sudah' : Date.now()); } catch { } };
+}
+setTimeout(tawarPasang, 4000);
 
 (async () => {
   if (!K?.url || !K?.kunci) { isi.innerHTML = '<h1>Belum tersambung</h1><p>Isi alamat dan kunci Supabase di berkas <strong>konfig.js</strong>.</p>'; return; }
