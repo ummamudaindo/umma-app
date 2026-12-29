@@ -665,7 +665,13 @@ addEventListener('online', () => D && segarkan());
 (async () => {
   if (!K?.url || !K?.kunci) { isi.innerHTML = '<h1>Belum tersambung</h1><p>Isi alamat dan kunci Supabase di berkas <strong>konfig.js</strong>.</p>'; return; }
   sb = window.supabase.createClient(K.url, K.kunci);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+  // versi baru dipasang sendiri: halaman dimuat ulang begitu tidak ada formulir, jendela, atau panggilan yang sedang terbuka
+  if ('serviceWorker' in navigator) {
+    const sw = navigator.serviceWorker; let lama = !!sw.controller, perlu = false;
+    const muat = () => { if (perlu && layar !== 'daftar' && layar !== 'lengkapi' && !panggilan && !sibuk && !document.querySelector('dialog[open]') && !document.activeElement?.matches?.('input,select') && ![...document.querySelectorAll('input[type=file]')].some(x => x.files.length)) { perlu = false; location.reload(); } };
+    sw.addEventListener('controllerchange', () => { if (lama) { perlu = true; muat(); } lama = true; }); setInterval(muat, 3000);
+    sw.register('sw.js', { updateViaCache: 'none' }).then(g => { const cek = () => g.update().catch(() => { }); document.addEventListener('visibilitychange', () => { if (!document.hidden) cek(); }); setInterval(cek, 15 * 60000); }).catch(() => { });
+  }
   fetch('aset/peta.json').then(r => r.json()).then(j => { build(j); if (D) { if (layar === 'pesan') { harga(); lihat(true); } gambar(); } }).catch(() => kabar('Peta gagal dimuat. Muat ulang halaman ini.'));
   await mulai();
 })();
