@@ -64,3 +64,4 @@ dialog{border:0;border-radius:16px;padding:20px;max-width:340px;color:var(--ink)
 .cfoto{display:grid;gap:10px;justify-items:start}.cfoto img{width:180px;max-width:100%;max-height:240px;object-fit:contain;border-radius:12px;background:var(--soft)}
 .rek{background:#fff;border:2px dashed var(--main);border-radius:14px;padding:12px 14px;display:grid;gap:4px;text-align:center}.rek b{font-size:28px;font-weight:800;letter-spacing:1px;line-height:1.25;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}.rek .salin{margin-top:6px}
 .job.on button.alt{background:#fff}
+.keping{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.keping button{min-height:40px;padding:6px 12px;font-size:15px}
