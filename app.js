@@ -71,6 +71,18 @@ function layarMasuk() {
     b.disabled = false; if (error) return kabar(/invalid/i.test(error.message) ? 'Nomor atau kata sandi salah.' : 'Belum bisa masuk. Coba lagi sebentar.'); await mulai(); };
 }
 // alamat dengan #pengelola: formulir untuk calon pengelola. Akunnya tetap menunggu; peran pengelola hanya bisa diberikan lewat Supabase.
+// rincian persetujuan; jaga supaya selalu sama dengan cara aplikasi memakai data
+function lihatSyarat(sopir) {
+  const d = $('gambar');
+  d.innerHTML = `<h2>Syarat dan ketentuan Umma</h2><ul style="padding-left:20px;margin:0 0 16px">
+    <li>Umma khusus perempuan, baik penumpang maupun pengemudi.</li>
+    <li>Penumpang dan pengemudi saling menghargai dan bersikap sopan.</li>
+    <li>Nama, nomor WhatsApp, dan tempat jemput dipakai untuk melayani pesanan.</li>
+    <li>Nomor dan foto hanya terlihat oleh pengelola dan pasangan pesanan yang sedang berjalan.</li>
+    ${sopir ? '<li>KTP dan STNK diperiksa dan hanya dilihat pengelola Umma.</li><li>Lokasi pengemudi terlihat pengelola selama siap atau mengantar.</li>' : ''}
+    <li>Akun bisa dihapus kapan saja. Nama, nomor, dan riwayat perjalanan disimpan pengelola paling lama 2 tahun demi keamanan.</li></ul><button class="go">Tutup</button>`;
+  d.querySelector('button').onclick = () => d.close(); d.showModal();
+}
 function layarDaftar() {
   const kelola = location.hash === '#pengelola';
   layar = 'daftar';
@@ -81,10 +93,10 @@ function layarDaftar() {
     <label id="lplat" hidden>Nomor plat motor<input id="plat" maxlength="15" placeholder="BL 1234 AB"></label>
     <label>Buat kata sandi<input id="sandi" type="password" autocomplete="new-password" minlength="8" required><span class="mute">Minimal 8 huruf atau angka</span></label>
     <div id="ibf" class="isian" ${kelola ? 'hidden' : ''}>${isianBerkas('foto', false)}</div><div id="ibd" class="isian" hidden>${isianBerkas('ktp', true)}${isianBerkas('stnk', true)}<p class="mute">KTP dan STNK hanya bisa dilihat pengelola Umma, untuk memastikan pengemudi dan motornya benar.</p></div>
-    <label class="cek"><input id="setuju" type="checkbox" required><span>${kelola ? 'Saya mendaftar sebagai pengelola Umma. Saya setuju nama dan nomor WhatsApp saya disimpan Umma, dan saya akan menjaga kerahasiaan data penumpang dan pengemudi.' : 'Saya perempuan. Saya setuju nama, nomor WhatsApp, dan tempat jemput saya dipakai Umma untuk melayani pesanan. Nomor dan foto saya hanya terlihat oleh pengelola dan pasangan pesanan yang sedang berjalan. Kalau akun saya hapus, nama, nomor, dan riwayat perjalanan disimpan pengelola paling lama 2 tahun.<b id="sktp" hidden> Saya setuju KTP dan STNK saya diperiksa pengelola Umma, dan lokasi saya terlihat pengelola selama saya siap atau mengantar.</b>'}</span></label>
+    <label class="cek"><input id="setuju" type="checkbox" required><span>${kelola ? 'Saya mendaftar sebagai pengelola Umma. Saya setuju nama dan nomor WhatsApp saya disimpan Umma, dan saya akan menjaga kerahasiaan data penumpang dan pengemudi.' : 'Saya perempuan, menyetujui <a href="#" id="syarat">syarat dan ketentuan</a> Umma, serta akan bersikap sopan dan menghargai <span id="mitra">pengemudi</span>.'}</span></label>
     <button class="go">Daftar</button></form><p><button class="alt" id="kemasuk" style="width:100%">Sudah punya akun</button></p>`;
-  $('kemasuk').onclick = layarMasuk;
-  const ubah = () => { const d = $('peran').value === 'pengemudi'; $('lplat').hidden = !d; $('plat').required = d; $('ibd').hidden = !d; $('bktp').required = $('bstnk').required = d; $('bfoto').required = d; $('bfoto').parentNode.firstChild.textContent = BERKAS.foto + (d ? '' : ' (boleh dilewati)'); if ($('sktp')) $('sktp').hidden = !d; }; $('peran').onchange = ubah; ubah();
+  $('kemasuk').onclick = layarMasuk; if ($('syarat')) $('syarat').onclick = e => { e.preventDefault(); lihatSyarat($('peran').value === 'pengemudi'); };
+  const ubah = () => { const d = $('peran').value === 'pengemudi'; $('lplat').hidden = !d; $('plat').required = d; $('ibd').hidden = !d; $('bktp').required = $('bstnk').required = d; $('bfoto').required = d; $('bfoto').parentNode.firstChild.textContent = BERKAS.foto + (d ? '' : ' (boleh dilewati)'); if ($('mitra')) $('mitra').textContent = d ? 'penumpang' : 'pengemudi'; }; $('peran').onchange = ubah; ubah();
   $('fd').onsubmit = async e => { e.preventDefault(); const hp = rapikanHp($('hp').value); if (!hp) return kabar('Nomor WhatsApp belum benar.');
     const b = $('fd').querySelector('.go'), kirim = { p_nama: $('nama').value, p_peran: $('peran').value, p_plat: $('plat').value }; b.disabled = true; b.textContent = 'Mengirim…';
     try { const berkas = await ambilIsian(); const { data, error } = await sb.auth.signUp({ email: `${hp}@${K.domainAkun}`, password: $('sandi').value });
