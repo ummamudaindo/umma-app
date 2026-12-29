@@ -147,7 +147,7 @@ async function berkasKurang(p) {
 }
 
 /* ---------- penumpang ---------- */
-// tempat yang sering disebut di pesanan grup KIMI dan UMMA (10-29 Des 2026) dan belum ada di peta
+// tempat yang sering disebut penumpang dan belum ada di peta
 const SERING = ['Gampong Limpok', 'Kampus UBBG', 'Lorong KRH', 'FISIP USK', 'FTK Tarbiyah UIN, Gedung B', 'Pasar Rukoh', 'Simpang Rukoh', 'Ibnu Sina', 'Ruko BBG', 'Asrama IDB 2 UIN', 'Masjid Fathun Qarib UIN', 'Penginapan Aliya', 'Fakultas Psikologi UIN', 'Gedung Teater UIN', 'Hijrah Printing', 'Warung Print', 'Lorong Bakti', 'Lorong Ayahanda', 'Lorong Banna', 'Lorong BISPA, Baet', 'Lorong T. Daud Silang, Rukoh', 'Barabung', 'Simpang Tungkop', 'Tibang', 'Meunasah Papeun', 'Meunasah Manyang', 'Lhong Raya', 'Kantin Fakultas Teknik USK', 'Pojok Rumah', 'JF Kupie', 'Mixue Darussalam', 'Kebab Jaya Rasa', 'Zikra', 'Fantasi'];
 const belumAda = () => { const ada = new Set((D?.tempat || []).map(t => t.n.toLowerCase())); return SERING.filter(n => !ada.has(n.toLowerCase())); };
 // tempat yang disimpan penumpang sendiri; hanya yang diusulkan dan diterima pengelola yang terlihat orang lain
@@ -567,9 +567,9 @@ function formSaldo(id) {
   $('s3').onclick = () => d.close(); $('fs').onsubmit = e => { e.preventDefault(); const a = { p_id: id, p_jumlah: +$('s1').value, p_catatan: $('s2').value, p_kunci: kunci }; jalankan(() => rpc('isi_saldo', a)).then(ok => { if (ok) { d.close(); kabar(`Saldo ${q.nama} tercatat.`); } }); }; d.showModal();
 }
 /* ---------- tukar poin ---------- */
-const KIMI = { alamat: 'Jl. Tgk. Adee No. 4, Doy, Ulee Kareng, Banda Aceh', peta: 'https://maps.app.goo.gl/DEUCS7xTc8w2zy6w5', wa: '6281284701000', ig: 'https://instagram.com/kimi.parfume', tt: 'https://www.tiktok.com/@kimi.parfume' };
+const AMBIL = { alamat: 'Jl. Tgk. Adee No. 4, Doy, Ulee Kareng, Banda Aceh', peta: 'https://maps.app.goo.gl/DEUCS7xTc8w2zy6w5', wa: '6281284701000' };
 const luar = (u, t, c = '') => `<a href="${u}" target="_blank" rel="noopener" class="${c}">${t}</a>`;
-const caraAmbil = k => `<p><strong>Ambil di Outlet KIMI Parfume</strong><br>${KIMI.alamat}<br>Tunjukkan kode dari halaman ini.</p><div class="dua">${luar(KIMI.peta, 'Buka peta', 'alt')}${luar(`https://wa.me/${KIMI.wa}?text=${encodeURIComponent('Halo KIMI Parfume, saya mau mengambil hadiah poin Umma.' + (k ? ' Kode: ' + k : ''))}`, 'WhatsApp KIMI', 'alt')}</div><p class="mute">Tanya stok dulu sebelum datang, lewat WhatsApp, ${luar(KIMI.ig, 'Instagram')}, atau ${luar(KIMI.tt, 'TikTok')} KIMI.</p>`;
+const caraAmbil = k => `<p><strong>Tempat mengambil hadiah</strong><br>${AMBIL.alamat}<br>Tunjukkan kode dari halaman ini.</p><div class="dua">${luar(AMBIL.peta, 'Buka peta', 'alt')}${luar(`https://wa.me/${AMBIL.wa}?text=${encodeURIComponent('Halo, saya mau mengambil hadiah poin Umma.' + (k ? ' Kode: ' + k : ''))}`, 'Tanya stok', 'alt')}</div><p class="mute">Tanya stok dulu lewat WhatsApp sebelum datang.</p>`;
 async function formTukar() {
   let t; try { t = await rpc('tukar_saya'); } catch (e) { return kabar(e.message); } const d = $('gambar'), nanti = t.klaim.filter(k => k.status === 'menunggu'), lama = t.klaim.filter(k => k.status !== 'menunggu');
   d.innerHTML = `<h2>Tukar poin</h2><div class="fare"><span>Poin yang bisa dipakai</span><b class="rp">${t.poin}</b></div>${nanti.map(k => `<div class="job on"><div class="row"><span>${esc(k.hadiah)}<br><span class="mute">${k.poin} poin, ${tgl(k.dibuat)}</span></span><b class="rp">${esc(k.kode)}</b></div></div>`).join('')}${nanti.length ? caraAmbil(nanti[0].kode) : ''}
@@ -580,7 +580,7 @@ async function formTukar() {
   if (!d.open) d.showModal();
 }
 function segarPoin() {
-  if (D.setelan.poin_aktif) rpc('poin_saya').then(n => { $('siapa').textContent = `${D.profil.nama}, ${n} poin`; if ($('poin')) $('poin').innerHTML = `<div class="fare" style="margin-bottom:12px"><span>Poin Anda<br><span class="mute">1 poin tiap kelipatan ${rp(D.setelan.poin_tiap)} dari ongkos</span></span><b class="rp">${n}</b></div>${tbl('tukar', 0, 'Tukar poin dengan KIMI Parfume', 'alt').replace('class="alt"', 'class="alt" style="width:100%;margin-bottom:12px"')}`; }).catch(() => { });
+  if (D.setelan.poin_aktif) rpc('poin_saya').then(n => { $('siapa').textContent = `${D.profil.nama}, ${n} poin`; if ($('poin')) $('poin').innerHTML = `<div class="fare" style="margin-bottom:12px"><span>Poin Anda<br><span class="mute">1 poin tiap kelipatan ${rp(D.setelan.poin_tiap)} dari ongkos</span></span><b class="rp">${n}</b></div>${tbl('tukar', 0, 'Tukar poin dengan hadiah', 'alt').replace('class="alt"', 'class="alt" style="width:100%;margin-bottom:12px"')}`; }).catch(() => { });
 }
 let daftarTukar = null;
 async function cekTukar() {
