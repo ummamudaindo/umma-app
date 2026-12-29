@@ -602,6 +602,16 @@ function masaAktif(q) {
   if (q.blokir) return `<strong class="late">Diblokir, rating</strong><br><span class="mute">sampai ${tgl(q.blokir)}</span>`; if (q.tunggak) return '<strong class="late">Habis, diblokir</strong>'; if (!q.jatuh) return '–';
   const t = aktifSampai(q.jatuh, q.saldo, q.iuran, D.setelan.iuran_hari), dekat = t - Date.now() - selisih < 2 * 864e5; return `<strong class="${dekat ? 'late' : ''}">${tgl(t)}</strong><br><span class="${dekat ? 'late' : 'mute'}">${sisaWaktu(t)}${t > Date.now() + selisih ? ' lagi' : ''}</span>`;
 }
+// penilaian dikelompokkan: pengemudi dan penumpang, lalu per bintang
+function penilaian(L) {
+  if (!L.length) return '<p class="mute">Belum ada penilaian.</p>'; const bin = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+  return [['pengemudi', 'Untuk pengemudi'], ['penumpang', 'Untuk penumpang'], [null, 'Untuk akun yang sudah dihapus']].map(([p, judul]) => {
+    const a = L.filter(x => (['pengemudi', 'penumpang'].includes(x.peran_untuk) ? x.peran_untuk : null) === p); if (!a.length) return p ? `<h3>${judul}</h3><p class="mute">Belum ada penilaian.</p>` : '';
+    const rata = a.reduce((t, x) => t + x.bintang, 0) / a.length;
+    return `<h3>${judul}</h3><p class="mute">${a.length} penilaian terbaru, rata-rata ★ ${rata.toLocaleString('id-ID', { maximumFractionDigits: 1 })}</p>${[5, 4, 3, 2, 1].map(n => { const b = a.filter(x => x.bintang === n), kepala = `<span class="${n < 3 && b.length ? 'late' : ''}">${bin(n)}</span><span>${b.length || '–'}</span>`;
+      return b.length ? `<details class="bin" ${n < 3 ? 'open' : ''}><summary>${kepala}</summary>${b.map(x => `<div class="sopir"><strong>${esc(x.untuk)}</strong><br>${x.komentar ? esc(x.komentar) + '<br>' : ''}<span class="mute">Dari ${esc(x.dari)}, ${tgl(x.waktu)}</span></div>`).join('')}</details>` : `<div class="bin kosong"><div>${kepala}</div></div>`; }).join('')}`;
+  }).join('');
+}
 async function muatRekap() {
   const k = $('rw').value, h = tglWIB(), [t, b] = h.split('-').map(Number), iso = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
   const [dari, sampai] = k === 'hari' ? [h, h] : k === 'minggu' ? [tglWIB(-6), h] : k === 'bulan' ? [iso(t, b - 1, 1), h] : [iso(t, b - 2, 1), iso(t, b - 1, 0)];
@@ -609,7 +619,7 @@ async function muatRekap() {
     e.innerHTML = `<div class="figs tiga">${[[j.selesai, 'selesai'], [j.batal, 'dibatalkan'], [rp(j.ongkos), 'total ongkos']].map(f => `<div><b>${f[0]}</b>${f[1]}</div>`).join('')}</div>${j.batal ? `<p class="mute">Dibatalkan penumpang ${j.batal_penumpang}, dibatalkan pengelola ${j.batal_pengelola}.</p>` : ''}
       <h2>Pendapatan pengemudi</h2>${tabel(['Pengemudi', 'Masa aktif', 'Selesai', 'Batal', 'Rating', 'Pendapatan'], r.pengemudi.map(d => [`<strong>${esc(d.nama)}</strong><br><span class="mute">${esc(d.plat)}</span>`, masaAktif(cariSaldo(sd?.pengemudi || [], d)), d.n, d.batal, k2.nilai[d.hp] ? '★ ' + Number(k2.nilai[d.hp].rata).toLocaleString('id-ID') : '–', `<strong>${rp(d.rp)}</strong>`]), 'Belum ada pengemudi aktif.')}<p class="mute">Pendapatan adalah ongkos tunai yang diterima pengemudi, belum dipotong apa pun. Masa aktif menurut saldo sekarang, tidak mengikuti rentang waktu.</p>
       <h2>Poin penumpang</h2>${D.setelan.poin_aktif ? '' : '<p class="late">Poin sedang dimatikan.</p>'}<p class="mute">Semua poin sejak awal, tidak mengikuti rentang waktu. 1 poin tiap kelipatan ${rp(D.setelan.poin_tiap)}. Atur di Tarif dan tempat.</p>${tabel(['Penumpang', 'Perjalanan', 'Rating', 'Terkumpul', 'Sisa'], r.poin.map(c => [`<strong>${esc(c.nama)}</strong><br><span class="mute">${esc(c.hp)}</span>`, c.n, k2.nilai[c.hp] ? '★ ' + Number(k2.nilai[c.hp].rata).toLocaleString('id-ID') : '–', c.poin, `<strong>${c.poin - (daftarTukar?.terpakai[c.hp] || 0)}</strong>`]), 'Belum ada penumpang aktif.')}
-      <h2>Penilaian terbaru</h2>${k2.komentar.map(x => `<div class="sopir"><strong class="${x.bintang < 3 ? 'late' : ''}">${'★'.repeat(x.bintang)}${'☆'.repeat(5 - x.bintang)}</strong> untuk ${esc(x.untuk)}<br>${x.komentar ? esc(x.komentar) + '<br>' : ''}<span class="mute">Dari ${esc(x.dari)}, ${tgl(x.waktu)}</span></div>`).join('') || '<p class="mute">Belum ada penilaian.</p>'}`;
+      <h2>Penilaian</h2>${penilaian(k2.komentar)}`;
   } catch (e) { kabar(e.message); }
 }
 const tglJam = t => tgl(t) + ', ' + jam(t); const PERAN = { penumpang: 'penumpang', pengemudi: 'pengemudi' }, tgl = t => new Date(t).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
