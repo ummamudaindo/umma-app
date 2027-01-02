@@ -16,7 +16,7 @@ const jam = t => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minu
 const NAMA = { menunggu: 'Menunggu', dijemput: 'Menuju jemputan', diantar: 'Diantar', selesai: 'Selesai', batal: 'Batal', aktif: 'Aktif', ditolak: 'Ditolak', diblokir: 'Diblokir' };
 const K = window.UMMA;
 // pengumuman tanggal mulai; hilang sendiri mulai 3 Januari 2027
-if (Date.now() >= Date.parse('2027-01-03T00:00:00+07:00')) $('mulai').hidden = true;
+if (Date.now() >= Date.parse('2027-01-16T00:00:00+07:00')) $('mulai').hidden = true;
 let sb, D = null, layar = '', selisih = 0, pm, am, tm, pins = [null, null], fld = 0, tab = 'pesanan', baruSaja = null, kenal = null, audio, saluran, tersambung = false;
 
 const menit = t => Math.max(0, Math.floor((Date.now() + selisih - new Date(t)) / 60000));
